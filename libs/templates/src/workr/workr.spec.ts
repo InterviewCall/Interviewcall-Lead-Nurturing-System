@@ -1,0 +1,120 @@
+import { renderEmail, type EmailVariables } from '../render.js';
+import { campaignParams, firstName, stepLink } from '../variables.js';
+import { WORKR_SEQUENCE, workrLinkUrl } from './definition.js';
+import { loadWorkrTemplates } from './load.js';
+
+const templates = await loadWorkrTemplates();
+const emails = templates.filter((template) => template.channel === 'EMAIL');
+
+const variables: EmailVariables = {
+    firstName: 'Priya',
+    readinessLink: stepLink(workrLinkUrl(), 'workr_d02_reframe'),
+    footerText: 'You are receiving this because you signed up on WorkR.',
+    senderFooter: '',
+    unsubscribeUrl: 'https://nurture.example.com/u/token123',
+};
+
+describe('WorkR sequence', () => {
+    it('has the nine messages of the current nurture', () => {
+        expect(
+            WORKR_SEQUENCE.steps.map((step) => `${step.day}:${step.channel}`),
+        ).toEqual([
+            '0:EMAIL',
+            '0:WHATSAPP',
+            '2:EMAIL',
+            '4:EMAIL',
+            '5:WHATSAPP',
+            '7:EMAIL',
+            '10:EMAIL',
+            '12:WHATSAPP',
+            '15:EMAIL',
+        ]);
+    });
+
+    it('has a template for every step', () => {
+        for (const step of WORKR_SEQUENCE.steps) {
+            expect(
+                templates.some(
+                    (t) =>
+                        t.key === step.templateKey &&
+                        t.channel === step.channel,
+                ),
+                step.templateKey,
+            ).toBe(true);
+        }
+        expect(emails).toHaveLength(6);
+        expect(templates).toHaveLength(9);
+    });
+
+    it.each(emails.map((email) => [email.key, email] as const))(
+        'renders %s with a working unsubscribe link',
+        (_key, email) => {
+            const out = renderEmail(email, variables);
+            expect(out.subject).toBe(email.subject);
+            expect(out.html).toContain('Hi Priya,');
+            expect(out.text).toContain('Hi Priya,');
+            expect(out.text).toContain(variables.readinessLink);
+            expect(out.text).toContain(
+                'Unsubscribe: https://nurture.example.com/u/token123',
+            );
+            expect(out.html).toContain(
+                'href="https://nurture.example.com/u/token123"',
+            );
+            expect(out.html + out.text).not.toContain('{{');
+        },
+    );
+
+    it('escapes uploaded values in HTML but not in plain text', () => {
+        const out = renderEmail(emails[0], {
+            ...variables,
+            firstName: '<b>&',
+            senderFooter: 'InterviewCall, Kolkata',
+        });
+        expect(out.html).toContain('Hi &lt;b&gt;&amp;,');
+        expect(out.text).toContain('Hi <b>&,');
+        expect(out.html).toContain('InterviewCall, Kolkata');
+        expect(out.text).toContain('InterviewCall, Kolkata');
+    });
+
+    it('fails loudly on a variable nobody supplies', () => {
+        const broken = { subject: 'Hi {{firstNam}}', html: '', text: '' };
+        expect(() => renderEmail(broken, variables)).toThrow(/firstNam/);
+    });
+
+    it('keeps a line break out of the subject', () => {
+        const template = { subject: 'Hi {{firstName}}', html: '', text: '' };
+        expect(
+            renderEmail(template, {
+                ...variables,
+                firstName: 'A\r\nBcc: x@example.com',
+            }).subject,
+        ).toBe('Hi A Bcc: x@example.com');
+    });
+});
+
+describe('message variables', () => {
+    it('greets people by a tidied first name', () => {
+        expect(firstName('  aRIJIT ganguly')).toBe('Arijit');
+        expect(firstName('')).toBe('');
+    });
+
+    it('builds the same tracked link WorkR sends', () => {
+        expect(
+            stepLink(
+                workrLinkUrl('https://check.example.com/'),
+                'workr_d02_reframe',
+            ),
+        ).toBe(
+            'https://check.example.com/?utm_source=workr&utm_medium=email&utm_campaign=workr_nurture&utm_content=workr_d02_reframe',
+        );
+    });
+
+    it('fills campaign parameters in order and refuses a missing one', () => {
+        expect(campaignParams(['firstName'], { firstName: 'Priya' })).toEqual([
+            'Priya',
+        ]);
+        expect(() => campaignParams(['firstName'], { firstName: '' })).toThrow(
+            /firstName/,
+        );
+    });
+});

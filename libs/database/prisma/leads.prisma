@@ -1,0 +1,103 @@
+/// Where a batch of leads came from. Its footer text tells the reader why they are getting the email.
+model LeadSource {
+  id         Int      @id @default(autoincrement())
+  name       String   @unique @db.VarChar(100)
+  footerText String   @map("footer_text") @db.VarChar(500)
+  active     Boolean  @default(true)
+  createdAt  DateTime @default(now()) @map("created_at")
+  updatedAt  DateTime @updatedAt @map("updated_at")
+
+  leads         Lead[]
+  importBatches ImportBatch[]
+
+  @@map("lead_sources")
+}
+
+model Lead {
+  id             Int      @id @default(autoincrement())
+  fullName       String   @map("full_name") @db.VarChar(150)
+  /// Always stored lower-case.
+  email          String   @unique
+  /// E.164. Null when the lead has no usable number, which skips the WhatsApp days.
+  phone          String?  @db.VarChar(20)
+  company        String?  @db.VarChar(150)
+  ctc            String?  @db.VarChar(50)
+  graduationYear Int?     @map("graduation_year")
+  domain         String?  @db.VarChar(100)
+  sourceId       Int      @map("source_id")
+  /// Columns of the upload that have no field of their own.
+  extra          Json?
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  source      LeadSource   @relation(fields: [sourceId], references: [id])
+  importRows  ImportRow[]
+  enrollments Enrollment[]
+
+  @@index([phone])
+  @@index([sourceId])
+  @@index([createdAt])
+  @@map("leads")
+}
+
+enum ImportStatus {
+  UPLOADED
+  VALIDATING
+  /// Checked and waiting for a person to confirm.
+  READY
+  CONFIRMED
+  FAILED
+}
+
+enum ImportRowOutcome {
+  PENDING
+  NEW
+  UPDATE
+  /// The same email appeared earlier in the file.
+  DUPLICATE
+  /// Already in an active run, so it will not be enrolled again.
+  IN_ACTIVE_RUN
+  REJECTED
+}
+
+model ImportBatch {
+  id           Int          @id @default(autoincrement())
+  fileName     String       @map("file_name") @db.VarChar(255)
+  sourceId     Int          @map("source_id")
+  uploadedById Int          @map("uploaded_by_id")
+  status       ImportStatus @default(UPLOADED)
+  /// Which CSV header fills which lead field.
+  mapping      Json?
+  /// Row counts by outcome, filled in when validation ends.
+  summary      Json?
+  error        String?      @db.VarChar(500)
+  createdAt    DateTime     @default(now()) @map("created_at")
+  confirmedAt  DateTime?    @map("confirmed_at")
+
+  source     LeadSource  @relation(fields: [sourceId], references: [id])
+  uploadedBy User        @relation(fields: [uploadedById], references: [id])
+  rows       ImportRow[]
+  runs       Run[]
+
+  @@index([createdAt])
+  @@map("import_batches")
+}
+
+model ImportRow {
+  id        Int              @id @default(autoincrement())
+  batchId   Int              @map("batch_id")
+  rowNumber Int              @map("row_number")
+  /// The row as uploaded, for the error file.
+  raw       Json
+  outcome   ImportRowOutcome @default(PENDING)
+  /// Why it was rejected, or what was dropped from it.
+  note      String?          @db.VarChar(500)
+  leadId    Int?             @map("lead_id")
+
+  batch ImportBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  lead  Lead?       @relation(fields: [leadId], references: [id], onDelete: SetNull)
+
+  @@unique([batchId, rowNumber])
+  @@index([batchId, outcome])
+  @@map("import_rows")
+}

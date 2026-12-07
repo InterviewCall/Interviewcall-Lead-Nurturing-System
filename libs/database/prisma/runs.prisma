@@ -1,0 +1,144 @@
+enum RunStatus {
+  SCHEDULED
+  RUNNING
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+/// One batch of leads going through one version of a sequence, counted from its own Day 0.
+model Run {
+  id              Int       @id @default(autoincrement())
+  name            String    @db.VarChar(150)
+  sequenceId      Int       @map("sequence_id")
+  senderProfileId Int       @map("sender_profile_id")
+  importBatchId   Int?      @map("import_batch_id")
+  createdById     Int       @map("created_by_id")
+  status          RunStatus @default(SCHEDULED)
+  /// When Day 0 is due.
+  startAt         DateTime  @map("start_at")
+  pausedAt        DateTime? @map("paused_at")
+  completedAt     DateTime? @map("completed_at")
+  cancelledAt     DateTime? @map("cancelled_at")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  sequence      Sequence      @relation(fields: [sequenceId], references: [id])
+  senderProfile SenderProfile @relation(fields: [senderProfileId], references: [id])
+  importBatch   ImportBatch?  @relation(fields: [importBatchId], references: [id])
+  createdBy     User          @relation(fields: [createdById], references: [id])
+  enrollments   Enrollment[]
+  messages      Message[]
+
+  @@index([status])
+  @@index([createdAt])
+  @@map("runs")
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  COMPLETED
+  STOPPED
+}
+
+enum StopReason {
+  VSL_REGISTERED
+  UNSUBSCRIBED
+  COMPLAINED
+  STAFF_STOPPED
+  RUN_CANCELLED
+}
+
+/// One lead in one run.
+model Enrollment {
+  id         Int              @id @default(autoincrement())
+  runId      Int              @map("run_id")
+  leadId     Int              @map("lead_id")
+  sequenceId Int              @map("sequence_id")
+  status     EnrollmentStatus @default(ACTIVE)
+  stopReason StopReason?      @map("stop_reason")
+  stoppedAt  DateTime?        @map("stopped_at")
+  /// "<sequence key>:<lead id>" while ACTIVE, null afterwards. Being unique, it lets the database
+  /// itself refuse a second active enrollment of a lead in the same sequence.
+  activeKey  String?          @unique @map("active_key") @db.VarChar(140)
+  createdAt  DateTime         @default(now()) @map("created_at")
+  updatedAt  DateTime         @updatedAt @map("updated_at")
+
+  run      Run       @relation(fields: [runId], references: [id], onDelete: Cascade)
+  lead     Lead      @relation(fields: [leadId], references: [id])
+  sequence Sequence  @relation(fields: [sequenceId], references: [id])
+  messages Message[]
+
+  @@unique([runId, leadId])
+  @@index([leadId])
+  @@index([runId, status])
+  @@map("enrollments")
+}
+
+/// A status only ever moves forward. Opens and clicks are recorded beside it, not in it.
+enum MessageStatus {
+  SCHEDULED
+  QUEUED
+  SENDING
+  /// The provider accepted it.
+  SENT
+  DELIVERED
+  FAILED
+  BOUNCED
+  COMPLAINED
+  /// It may or may not have gone out. Never resent automatically.
+  UNKNOWN
+  CANCELLED
+}
+
+/// One lead, one day, one channel: both the schedule and the delivery result.
+model Message {
+  id                Int           @id @default(autoincrement())
+  enrollmentId      Int           @map("enrollment_id")
+  runId             Int           @map("run_id")
+  templateId        Int           @map("template_id")
+  day               Int
+  channel           Channel
+  dueAt             DateTime      @map("due_at")
+  status            MessageStatus @default(SCHEDULED)
+  attempts          Int           @default(0)
+  providerMessageId String?       @map("provider_message_id") @db.VarChar(191)
+  lastError         String?       @map("last_error") @db.VarChar(500)
+  queuedAt          DateTime?     @map("queued_at")
+  sentAt            DateTime?     @map("sent_at")
+  deliveredAt       DateTime?     @map("delivered_at")
+  delayedAt         DateTime?     @map("delayed_at")
+  openedAt          DateTime?     @map("opened_at")
+  clickedAt         DateTime?     @map("clicked_at")
+  createdAt         DateTime      @default(now()) @map("created_at")
+  updatedAt         DateTime      @updatedAt @map("updated_at")
+
+  enrollment Enrollment     @relation(fields: [enrollmentId], references: [id], onDelete: Cascade)
+  run        Run            @relation(fields: [runId], references: [id], onDelete: Cascade)
+  template   Template       @relation(fields: [templateId], references: [id])
+  events     MessageEvent[]
+
+  @@unique([enrollmentId, day, channel])
+  @@index([status, dueAt])
+  @@index([providerMessageId])
+  @@index([runId, day, status])
+  @@map("messages")
+}
+
+/// Everything a provider reported, as received. Rows are only ever added.
+model MessageEvent {
+  id              Int      @id @default(autoincrement())
+  messageId       Int      @map("message_id")
+  type            String   @db.VarChar(30)
+  detail          String?  @db.VarChar(500)
+  /// Identifies the provider's report, so receiving it twice adds one row.
+  providerEventId String   @unique @map("provider_event_id") @db.VarChar(191)
+  occurredAt      DateTime @map("occurred_at")
+  payload         Json?
+  receivedAt      DateTime @default(now()) @map("received_at")
+
+  message Message @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId, occurredAt])
+  @@map("message_events")
+}

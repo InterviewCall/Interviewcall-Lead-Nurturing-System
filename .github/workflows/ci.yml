@@ -1,0 +1,85 @@
+name: CI
+
+# Runs on every pull request. deploy.yml runs it again on main, and nothing is built unless it passes.
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Lint, types, tests, migrations, build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.4
+        env:
+          MYSQL_ROOT_PASSWORD: ci-root-only
+          MYSQL_DATABASE: lead_nurturing
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 --silent"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 30
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-retries 20
+    env:
+      # throwaway containers that exist only for this job
+      DATABASE_URL: mysql://root:ci-root-only@127.0.0.1:3306/lead_nurturing
+      DB_ALLOW_PUBLIC_KEY_RETRIEVAL: 'true'
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run test:e2e
+
+      - name: Every migration applies to an empty database
+        run: npm run prisma:deploy
+
+      - name: The migrations match the schema
+        # fails if a .prisma file was changed without creating a migration
+        run: npx prisma migrate diff --from-config-datasource --to-schema libs/database/prisma --exit-code
+
+      - name: The seed runs
+        run: npm run seed
+        env:
+          SEED_ADMIN_EMAIL: ci@example.com
+          SEED_ADMIN_PASSWORD: ci-only-passphrase
+          SEED_ADMIN_FULL_NAME: CI Admin
+          SEED_ADMIN_PHONE: '+919999999999'
+          SEED_SENDER_FROM_EMAIL: ci@example.com
+
+      - run: npm run build
+
+      - name: The built API and worker start and report healthy
+        run: |
+          node dist/apps/worker/main.js > worker.log 2>&1 &
+          node dist/apps/api/main.js > api.log 2>&1 &
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:4000/api/v1/health 2>/dev/null | grep -q '"status":"up"'; then
+              exit 0
+            fi
+            sleep 2
+          done
+          echo '--- API'; cat api.log
+          echo '--- worker'; cat worker.log
+          exit 1

@@ -1,0 +1,37 @@
+{
+  "compilerOptions": {
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "resolvePackageJsonExports": true,
+    "esModuleInterop": true,
+    "isolatedModules": true,
+    "declaration": true,
+    "removeComments": true,
+    "emitDecoratorMetadata": true,
+    "experimentalDecorators": true,
+    "allowSyntheticDefaultImports": true,
+    "target": "ES2023",
+    "sourceMap": true,
+    "outDir": "./dist",
+    "incremental": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "strictPropertyInitialization": false,
+    "types": ["vitest/globals", "node"],
+    "paths": {
+      "@app/common": ["./libs/common/src/index.js"],
+      "@app/common/*": ["./libs/common/src/*"],
+      "@app/contracts": ["./libs/contracts/src/index.js"],
+      "@app/contracts/*": ["./libs/contracts/src/*"],
+      "@app/database": ["./libs/database/src/index.js"],
+      "@app/database/*": ["./libs/database/src/*"],
+      "@app/scheduling": ["./libs/scheduling/src/index.js"],
+      "@app/scheduling/*": ["./libs/scheduling/src/*"],
+      "@app/templates": ["./libs/templates/src/index.js"],
+      "@app/templates/*": ["./libs/templates/src/*"],
+      "@app/prisma": ["./libs/database/src/generated/prisma/client.js"],
+      "@app/prisma/*": ["./libs/database/src/generated/prisma/*"]
+    }
+  },
+  "exclude": ["node_modules", "dist"]
+}

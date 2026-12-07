@@ -1,0 +1,100 @@
+{
+  "name": "lead-nurturing-system-backend",
+  "version": "0.1.0",
+  "description": "Upload leads and run the 15-day email and WhatsApp nurture: an API service and a worker service.",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "build": "prisma generate && nest build api && nest build worker",
+    "start:dev": "nest start api --watch",
+    "start:worker": "nest start worker --watch",
+    "start:prod": "node dist/apps/api/main.js",
+    "start:worker:prod": "node dist/apps/worker/main.js",
+    "format": "prettier --write \"apps/**/*.ts\" \"libs/**/*.ts\" \"!libs/**/generated/**\"",
+    "lint": "oxlint apps/ libs/",
+    "typecheck": "tsc -p tsconfig.check.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:cov": "vitest run --coverage",
+    "test:e2e": "vitest run --config ./vitest.config.e2e.ts",
+    "prisma:generate": "prisma generate",
+    "prisma:migrate": "prisma migrate dev",
+    "prisma:deploy": "prisma migrate deploy",
+    "seed": "prisma db seed",
+    "postinstall": "prisma generate"
+  },
+  "dependencies": {
+    "@aws-sdk/client-sesv2": "^3.1155.0",
+    "@nestjs/bullmq": "^12.0.0",
+    "@nestjs/common": "^12.2.0",
+    "@nestjs/core": "^12.2.0",
+    "@nestjs/platform-express": "^12.2.0",
+    "@nestjs/swagger": "^12.0.3",
+    "@nestjs/throttler": "^6.7.1",
+    "@prisma/adapter-mariadb": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "argon2": "^0.45.1",
+    "bullmq": "^6.4.0",
+    "cookie-parser": "^1.4.7",
+    "dotenv": "^17.2.3",
+    "handlebars": "^4.7.10",
+    "helmet": "^8.3.0",
+    "ioredis": "^5.11.1",
+    "mariadb": "^3.5.4",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@nestjs/cli": "^12.0.0",
+    "@nestjs/schematics": "^12.0.0",
+    "@nestjs/testing": "^12.2.0",
+    "@rspack/core": "^2.2.2",
+    "@swc/core": "^1.16.18",
+    "@types/cookie-parser": "^1.4.10",
+    "@types/express": "^5.0.0",
+    "@types/node": "^24.0.0",
+    "@types/supertest": "^7.0.0",
+    "@vitest/coverage-v8": "^4.1.12",
+    "oxlint": "^1.58.0",
+    "prettier": "^3.4.2",
+    "prisma": "^7.10.1",
+    "supertest": "^7.0.0",
+    "tsx": "^4.23.13",
+    "typescript": "^6.0.2",
+    "unplugin-swc": "^2.0.0",
+    "vitest": "^4.1.12",
+    "webpack-node-externals": "^3.0.0"
+  },
+  "overrides": {
+    "tmp": "^0.2.6",
+    "undici": "^6.28.0",
+    "@prisma/adapter-mariadb": {
+      "mariadb": "^3.4.6"
+    },
+    "mysql2": "^3.24.3",
+    "@prisma/config": {
+      "effect": "3.22.6"
+    },
+    "@nestjs/cli": {
+      "minimatch": "11.0.10"
+    }
+  },
+  "allowScripts": {
+    "@prisma/engines@7.10.1": true,
+    "@swc/core@1.16.18": true,
+    "argon2@0.45.1": true,
+    "esbuild@0.28.2": true,
+    "fsevents@2.3.3": true,
+    "msgpackr-extract@3.0.4": true,
+    "prisma@7.10.1": true,
+    "@scarf/scarf": false
+  },
+  "scarfSettings": {
+    "enabled": false
+  }
+}

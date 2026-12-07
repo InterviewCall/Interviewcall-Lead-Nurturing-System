@@ -1,0 +1,21 @@
+# Kept out of the image build: secrets, local installs and output, and files the images don't need
+**/.env*
+**/node_modules
+dist
+dist.prev
+coverage
+libs/database/src/generated
+.git
+.github
+deploy
+Dockerfile
+.dockerignore
+docker-compose.yml
+_to_delete
+.deploy
+.idea
+.vscode
+logs
+**/*.log
+**/*.tsbuildinfo
+**/.DS_Store

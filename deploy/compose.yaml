@@ -1,0 +1,142 @@
+# The production stack. It runs on the server from /opt/lead-nurturing, and deploy.sh drives it.
+# For your own machine use docker-compose.yml in the repo root instead.
+#
+# Settings and secrets come from .env next to this file (see server.env.example).
+name: lead-nurturing
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 20m
+    max-file: '5'
+
+# What the API, the worker, the migrations and the seed all need to reach MySQL and Redis
+x-app-environment: &app-environment
+  NODE_ENV: production
+  DATABASE_URL: mysql://${MYSQL_USER:-lead_nurturing}:${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}@mysql:3306/${MYSQL_DATABASE:-lead_nurturing}
+  # MySQL is only reachable on this private Docker network
+  DB_ALLOW_PUBLIC_KEY_RETRIEVAL: 'true'
+  REDIS_HOST: redis
+  REDIS_PORT: '6379'
+  REDIS_USERNAME: ''
+  REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+  REDIS_DB: '0'
+  REDIS_TLS: 'false'
+  PORT: '4000'
+  TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
+  # the application has no use for the database's root password
+  MYSQL_ROOT_PASSWORD: ''
+
+x-app: &app
+  image: ${IMAGE_REPO:-not-released-yet}:${IMAGE_TAG:-none}
+  restart: unless-stopped
+  init: true
+  env_file: .env
+  environment: *app-environment
+  depends_on:
+    mysql:
+      condition: service_healthy
+    redis:
+      condition: service_healthy
+  logging: *logging
+
+x-tools: &tools
+  image: ${IMAGE_REPO:-not-released-yet}-tools:${IMAGE_TAG:-none}
+  profiles: [tools]
+  init: true
+  env_file: .env
+  environment: *app-environment
+  depends_on:
+    mysql:
+      condition: service_healthy
+
+services:
+  api:
+    <<: *app
+    command: ['node', 'dist/apps/api/main.js']
+    # loopback only: the public way in is Caddy
+    ports:
+      - '127.0.0.1:4000:4000'
+    healthcheck:
+      test: ['CMD', 'node', '-e', "fetch('http://127.0.0.1:4000/api/v1/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  worker:
+    <<: *app
+    command: ['node', 'dist/apps/worker/main.js']
+    # longer than the worker's own 30 s shutdown limit, so a send in flight can finish
+    stop_grace_period: 40s
+
+  mysql:
+    image: mysql:8.4
+    restart: unless-stopped
+    command: ['--innodb-buffer-pool-size=${DB_BUFFER_POOL:-512M}']
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?set MYSQL_ROOT_PASSWORD in .env}
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-lead_nurturing}
+      MYSQL_USER: ${MYSQL_USER:-lead_nurturing}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?set MYSQL_PASSWORD in .env}
+    volumes:
+      - mysql-data:/var/lib/mysql
+    # loopback only, for an SSH tunnel from your machine
+    ports:
+      - '127.0.0.1:3306:3306'
+    healthcheck:
+      # over TCP: the temporary server MySQL runs while setting itself up listens on a socket only
+      test: ['CMD-SHELL', 'mysqladmin ping -h 127.0.0.1 --silent']
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 90s
+    stop_grace_period: 60s
+    logging: *logging
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    # appendonly: queued jobs survive a restart. noeviction: they are never dropped to free memory.
+    command: ['redis-server', '--appendonly', 'yes', '--maxmemory-policy', 'noeviction', '--requirepass', '${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}']
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env}
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ['CMD-SHELL', 'redis-cli ping | grep -q PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    logging: *logging
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?set API_DOMAIN in .env}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./caddy:/etc/caddy:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - api
+    logging: *logging
+
+  migrate:
+    <<: *tools
+    command: ['npx', 'prisma', 'migrate', 'deploy']
+
+  seed:
+    <<: *tools
+    command: ['npx', 'prisma', 'db', 'seed']
+
+volumes:
+  mysql-data:
+  redis-data:
+  caddy-data:
+  caddy-config:

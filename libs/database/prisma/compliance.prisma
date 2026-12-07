@@ -1,0 +1,41 @@
+enum SuppressionReason {
+  UNSUBSCRIBED
+  COMPLAINED
+  HARD_BOUNCE
+  MANUAL
+}
+
+/// Do not contact. Checked when leads are imported and again just before sending.
+model Suppression {
+  id          Int               @id @default(autoincrement())
+  channel     Channel
+  /// A lower-case email address, or an E.164 phone number.
+  address     String            @db.VarChar(191)
+  reason      SuppressionReason
+  note        String?           @db.VarChar(500)
+  createdById Int?              @map("created_by_id")
+  createdAt   DateTime          @default(now()) @map("created_at")
+
+  createdBy User? @relation(fields: [createdById], references: [id])
+
+  @@unique([channel, address])
+  @@map("suppressions")
+}
+
+/// Who did what. Rows are only ever added.
+model AuditLog {
+  id        Int      @id @default(autoincrement())
+  userId    Int?     @map("user_id")
+  action    String   @db.VarChar(60)
+  entity    String   @db.VarChar(40)
+  entityId  String?  @map("entity_id") @db.VarChar(40)
+  detail    Json?
+  ip        String?  @db.VarChar(45)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([createdAt])
+  @@index([entity, entityId])
+  @@map("audit_logs")
+}

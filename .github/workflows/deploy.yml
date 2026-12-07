@@ -1,0 +1,135 @@
+name: Deploy
+
+# A push to main is tested, built into two Docker images and released on the server over SSH.
+# Setup (server, secrets and variables) is described in deploy/README.md.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      rollback_tag:
+        description: 'Leave empty to release the latest main. Or an earlier tag, such as sha-1a2b3c4, to go back to it.'
+        required: false
+        type: string
+
+# one release at a time, and never cancel one halfway
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    if: ${{ github.ref == 'refs/heads/main' && !inputs.rollback_tag }}
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build and push images
+    needs: ci
+    # built natively for the server's processor: ARM (AWS Graviton) unless SERVER_ARCH is amd64
+    runs-on: ${{ vars.SERVER_ARCH == 'amd64' && 'ubuntu-24.04' || 'ubuntu-24.04-arm' }}
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - id: image
+        run: |
+          echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+          echo "tag=sha-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v4
+
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: API and worker image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: runtime
+          push: true
+          tags: ${{ steps.image.outputs.name }}:${{ steps.image.outputs.tag }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: Migration and seed image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: tools
+          push: true
+          tags: ${{ steps.image.outputs.name }}-tools:${{ steps.image.outputs.tag }}
+          cache-from: type=gha
+
+  release:
+    name: Release on the server
+    needs: build
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && (needs.build.result == 'success' || inputs.rollback_tag) }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Is the server set up?
+        id: server
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+        run: |
+          if [[ -n "$EC2_HOST" && -n "$EC2_SSH_KEY" ]]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning title=Not released::The images were built, but nothing was released. Add the EC2_HOST and EC2_SSH_KEY secrets (deploy/README.md)."
+          fi
+
+      - name: Copy the deployment files and release
+        if: steps.server.outputs.ready == 'true'
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+          EC2_SSH_KEY: ${{ secrets.EC2_SSH_KEY }}
+          EC2_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+          REGISTRY_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ROLLBACK_TAG: ${{ inputs.rollback_tag }}
+        run: |
+          set -euo pipefail
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          if [[ -n "$ROLLBACK_TAG" ]]; then
+            [[ "$ROLLBACK_TAG" =~ ^sha-[0-9a-f]{7}$ ]] || { echo "::error::rollback_tag must look like sha-1a2b3c4"; exit 1; }
+            command="rollback $ROLLBACK_TAG $image"
+          else
+            command="deploy $image sha-${GITHUB_SHA::7}"
+          fi
+
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s\n' "$EC2_SSH_KEY" > ~/.ssh/deploy_key
+          host_key_check=accept-new
+          if [[ -n "$EC2_KNOWN_HOSTS" ]]; then
+            printf '%s\n' "$EC2_KNOWN_HOSTS" > ~/.ssh/known_hosts
+            host_key_check=yes
+          fi
+          options=(-i ~/.ssh/deploy_key -o "StrictHostKeyChecking=$host_key_check" -o ServerAliveInterval=30)
+          server="${EC2_USER:-ubuntu}@$EC2_HOST"
+
+          scp "${options[@]}" -r deploy/compose.yaml deploy/caddy deploy/deploy.sh deploy/backup.sh deploy/server.env.example "$server:/opt/lead-nurturing/"
+          # the registry token goes in on standard input and is only used for this release
+          # shellcheck disable=SC2029 # $GITHUB_ACTOR and $command are meant to be filled in here
+          printf '%s\n' "$REGISTRY_TOKEN" | ssh "${options[@]}" "$server" "REGISTRY_USER='$GITHUB_ACTOR' bash /opt/lead-nurturing/deploy.sh $command"
+
+      - name: Check the public address
+        if: steps.server.outputs.ready == 'true' && vars.API_HEALTH_URL != ''
+        env:
+          API_HEALTH_URL: ${{ vars.API_HEALTH_URL }}
+        run: curl --fail --silent --show-error --retry 10 --retry-delay 6 --retry-all-errors "$API_HEALTH_URL"

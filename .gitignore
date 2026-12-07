@@ -1,0 +1,32 @@
+# compiled output
+/dist
+/dist.prev
+/build
+/node_modules
+*.tsbuildinfo
+
+# generated Prisma client
+/libs/database/src/generated
+
+# secrets: only the example is committed
+.env
+.env.*
+!.env.example
+
+# deploy state and local leftovers
+/.deploy
+/_to_delete
+
+# logs
+logs
+*.log
+
+# tests
+/coverage
+
+# OS and editors
+.DS_Store
+/.idea
+.vscode/*
+!.vscode/settings.json
+!.vscode/extensions.json
