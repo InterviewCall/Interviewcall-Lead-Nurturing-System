@@ -45,6 +45,8 @@ enum ImportStatus {
   VALIDATING
   /// Checked and waiting for a person to confirm.
   READY
+  /// Confirmed; the worker is saving the leads.
+  CONFIRMING
   CONFIRMED
   FAILED
 }
@@ -66,9 +68,9 @@ model ImportBatch {
   sourceId     Int          @map("source_id")
   uploadedById Int          @map("uploaded_by_id")
   status       ImportStatus @default(UPLOADED)
-  /// Which CSV header fills which lead field.
+  /// The file's columns in their original order, each with where it goes: [{ header, target }].
   mapping      Json?
-  /// Row counts by outcome, filled in when validation ends.
+  /// Row counts by outcome: filled in when validation ends, and again, as saved, when the import is confirmed.
   summary      Json?
   error        String?      @db.VarChar(500)
   createdAt    DateTime     @default(now()) @map("created_at")

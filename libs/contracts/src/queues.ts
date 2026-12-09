@@ -2,7 +2,7 @@ import type { JobsOptions } from 'bullmq';
 
 /** One name per kind of work. BullMQ queue names can't contain ":". */
 export const QUEUES = {
-    /** Parse and validate one uploaded CSV. */
+    /** Check an uploaded CSV row by row, then save its leads once a person confirms. */
     import: 'import',
     /** Pick up due messages. */
     dispatch: 'dispatch',
@@ -19,6 +19,8 @@ export const QUEUE_NAMES: readonly QueueName[] = Object.values(QUEUES);
 
 export const JOBS = {
     heartbeat: 'heartbeat',
+    validateImport: 'validate-import',
+    confirmImport: 'confirm-import',
 } as const;
 
 /** Retries ride out throttling and short outages: 30 s, 1 min, 2 min, 4 min. */

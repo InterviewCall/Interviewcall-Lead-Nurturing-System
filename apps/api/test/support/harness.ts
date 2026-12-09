@@ -1,9 +1,12 @@
+import { Global, Module } from '@nestjs/common';
+import { getQueueToken } from '@nestjs/bullmq';
 import { Test } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import argon2 from 'argon2';
 import request from 'supertest';
-import { ARGON2_OPTIONS, REDIS } from '@app/common';
+import { ARGON2_OPTIONS, QueuesModule, REDIS } from '@app/common';
+import { QUEUE_NAMES } from '@app/contracts';
 import { DatabaseService } from '@app/database';
 import { UserRole, UserStatus } from '@app/prisma';
 import { ApiModule } from '../../src/api.module.js';
@@ -50,6 +53,20 @@ export const fakeRedis = {
     disconnect() {},
 };
 
+/** Stands in for the BullMQ queues: tests read what the API asked the worker to do. */
+export const fakeQueues = {
+    add: vi.fn(async (_name: string, _data: unknown) => ({ id: '1' })),
+};
+
+const queueProviders = QUEUE_NAMES.map((name) => ({
+    provide: getQueueToken(name),
+    useValue: fakeQueues,
+}));
+
+@Global()
+@Module({ providers: queueProviders, exports: queueProviders })
+class FakeQueuesModule {}
+
 /** The real API with a fake database and a fake Redis, so these tests need no servers. */
 export async function buildApp(
     db: FakeDatabase,
@@ -58,7 +75,11 @@ export async function buildApp(
     process.env.ALLOWED_ORIGINS = ORIGIN;
     process.env.COOKIE_SECURE = 'false';
     process.env.SESSION_COOKIE_NAME = 'lns_session';
+    fakeQueues.add.mockClear();
+    fakeQueues.add.mockImplementation(async () => ({ id: '1' }));
     const builder = Test.createTestingModule({ imports: [ApiModule] })
+        .overrideModule(QueuesModule)
+        .useModule(FakeQueuesModule)
         .overrideProvider(DatabaseService)
         .useValue(db)
         .overrideProvider(REDIS)
