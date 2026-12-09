@@ -15,6 +15,19 @@ export function configureApp(
     if (config.trustProxyHops > 0)
         app.set('trust proxy', config.trustProxyHops);
 
+    // The frontend calls this API from its own origin, with the session cookie. Only the origins
+    // listed in ALLOWED_ORIGINS may do that; any other origin gets no CORS headers, so the
+    // browser refuses to hand it the response.
+    app.enableCors({
+        origin: config.allowedOrigins,
+        credentials: true,
+        methods: ['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'],
+        allowedHeaders: ['Content-Type', 'Accept'],
+        // So the UI can name the error file the server chose.
+        exposedHeaders: ['Content-Disposition'],
+        maxAge: 600,
+    });
+
     // The Swagger UI needs inline scripts; the JSON API does not care about CSP.
     app.use(
         helmet({

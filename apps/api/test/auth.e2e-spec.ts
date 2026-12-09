@@ -400,6 +400,34 @@ describe('auth and users (no throttling)', () => {
         expect(reset.body.temporaryPassword).toHaveLength(16);
     });
 
+    it('lets the frontend origin call with cookies, and nobody else', async () => {
+        await seedStaff(db);
+        const preflight = await request(app.getHttpServer())
+            .options(api('/auth/login'))
+            .set('Origin', ORIGIN)
+            .set('Access-Control-Request-Method', 'POST')
+            .set('Access-Control-Request-Headers', 'content-type');
+        expect(preflight.status).toBe(204);
+        expect(preflight.headers['access-control-allow-origin']).toBe(ORIGIN);
+        expect(preflight.headers['access-control-allow-credentials']).toBe(
+            'true',
+        );
+
+        const login = await request(app.getHttpServer())
+            .post(api('/auth/login'))
+            .set('Origin', ORIGIN)
+            .send({ email: 'admin@example.com', password: PASSWORD })
+            .expect(200);
+        expect(login.headers['access-control-allow-origin']).toBe(ORIGIN);
+        expect(login.headers['access-control-allow-credentials']).toBe('true');
+
+        const stranger = await request(app.getHttpServer())
+            .options(api('/auth/login'))
+            .set('Origin', 'https://evil.example')
+            .set('Access-Control-Request-Method', 'POST');
+        expect(stranger.headers['access-control-allow-origin']).toBeUndefined();
+    });
+
     it('refuses state-changing requests from an unknown origin', async () => {
         await seedStaff(db);
         const bad = await request(app.getHttpServer())
