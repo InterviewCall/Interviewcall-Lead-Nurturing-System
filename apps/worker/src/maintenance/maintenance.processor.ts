@@ -10,10 +10,13 @@ import {
 } from '@app/contracts';
 import type { Job, Queue } from 'bullmq';
 import type { Redis } from 'ioredis';
+import { StrandedService } from '../engine/stranded.service.js';
 import { keepScheduled } from '../queues/keep-scheduled.js';
 import { LoggedWorkerHost } from '../queues/logged-worker-host.js';
 
-/** Housekeeping. For now the heartbeat; recovering stuck messages and daily counts join it with the engine. */
+const RECOVERY_EVERY_MS = 5 * 60_000;
+
+/** Housekeeping: the heartbeat, and repairing messages a crash left behind. */
 @Processor(QUEUES.maintenance)
 export class MaintenanceProcessor
     extends LoggedWorkerHost
@@ -23,6 +26,7 @@ export class MaintenanceProcessor
         @InjectQueue(QUEUES.maintenance) private readonly queue: Queue,
         @Inject(REDIS) private readonly redis: Redis,
         @Inject(REDIS_CONFIG) private readonly redisConfig: RedisConfig,
+        private readonly stranded: StrandedService,
     ) {
         super();
     }
@@ -31,10 +35,13 @@ export class MaintenanceProcessor
     async onModuleInit(): Promise<void> {
         await keepScheduled(
             this.queue,
-            () => this.scheduleHeartbeat(),
+            async () => {
+                await this.scheduleHeartbeat();
+                await this.scheduleRecovery();
+            },
             (error) =>
                 this.logger.error(
-                    `Could not schedule the heartbeat again: ${error.message}`,
+                    `Could not schedule the maintenance jobs again: ${error.message}`,
                 ),
         );
     }
@@ -50,14 +57,32 @@ export class MaintenanceProcessor
         await this.queue.add(JOBS.heartbeat, {}, opts);
     }
 
-    async process(job: Job): Promise<void> {
-        if (job.name !== JOBS.heartbeat)
-            throw new Error(`Unknown maintenance job: ${job.name}`);
-        await this.redis.set(
-            heartbeatKey(this.redisConfig.prefix),
-            new Date().toISOString(),
-            'EX',
-            HEARTBEAT_TTL_SECONDS,
+    private async scheduleRecovery(): Promise<void> {
+        await this.queue.upsertJobScheduler(
+            JOBS.recoverStranded,
+            { every: RECOVERY_EVERY_MS },
+            {
+                name: JOBS.recoverStranded,
+                opts: { attempts: 1, removeOnComplete: true, removeOnFail: 10 },
+            },
         );
+    }
+
+    async process(job: Job): Promise<void> {
+        switch (job.name) {
+            case JOBS.heartbeat:
+                await this.redis.set(
+                    heartbeatKey(this.redisConfig.prefix),
+                    new Date().toISOString(),
+                    'EX',
+                    HEARTBEAT_TTL_SECONDS,
+                );
+                return;
+            case JOBS.recoverStranded:
+                await this.stranded.recover();
+                return;
+            default:
+                throw new Error(`Unknown maintenance job: ${job.name}`);
+        }
     }
 }

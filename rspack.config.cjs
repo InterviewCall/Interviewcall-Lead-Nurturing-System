@@ -10,6 +10,11 @@ module.exports = (config) => ({
   ...config,
   module: {
     ...config.module,
+    rules: [
+      ...(config.module?.rules ?? []),
+      // `import text from "./file.hbs?raw"` gives the file's text, bundled into the build.
+      { test: /\.hbs$/, resourceQuery: /raw/, type: "asset/source" },
+    ],
     parser: {
       ...config.module?.parser,
       javascript: {

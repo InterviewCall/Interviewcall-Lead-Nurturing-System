@@ -81,16 +81,18 @@ export class SesEmailSender implements EmailSender {
                         Text: { Data: email.text, Charset: 'UTF-8' },
                     },
                     // RFC 8058 one-click unsubscribe, which Gmail asks of bulk senders.
-                    Headers: [
-                        {
-                            Name: 'List-Unsubscribe',
-                            Value: `<${email.unsubscribeUrl}>`,
-                        },
-                        {
-                            Name: 'List-Unsubscribe-Post',
-                            Value: 'List-Unsubscribe=One-Click',
-                        },
-                    ],
+                    Headers: email.unsubscribeUrl
+                        ? [
+                              {
+                                  Name: 'List-Unsubscribe',
+                                  Value: `<${email.unsubscribeUrl}>`,
+                              },
+                              {
+                                  Name: 'List-Unsubscribe-Post',
+                                  Value: 'List-Unsubscribe=One-Click',
+                              },
+                          ]
+                        : undefined,
                 },
             },
         });

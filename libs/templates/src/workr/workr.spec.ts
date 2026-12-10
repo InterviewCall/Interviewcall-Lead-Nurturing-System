@@ -1,6 +1,6 @@
 import { renderEmail, type EmailVariables } from '../render.js';
 import { campaignParams, firstName, stepLink } from '../variables.js';
-import { WORKR_SEQUENCE, workrLinkUrl } from './definition.js';
+import { TESTING_SEQUENCE, WORKR_SEQUENCE, workrLinkUrl } from './definition.js';
 import { loadWorkrTemplates } from './load.js';
 
 const templates = await loadWorkrTemplates();
@@ -116,5 +116,32 @@ describe('message variables', () => {
         expect(() => campaignParams(['firstName'], { firstName: '' })).toThrow(
             /firstName/,
         );
+    });
+});
+
+describe('Testing sequence', () => {
+    it('is four messages over three days, so a test takes minutes', () => {
+        expect(
+            TESTING_SEQUENCE.steps.map((step) => `${step.day}:${step.channel}`),
+        ).toEqual(['0:EMAIL', '0:WHATSAPP', '1:EMAIL', '2:WHATSAPP']);
+    });
+
+    it('uses real WorkR templates and a key of its own', () => {
+        for (const step of TESTING_SEQUENCE.steps) {
+            expect(
+                templates.some(
+                    (t) =>
+                        t.key === step.templateKey &&
+                        t.channel === step.channel,
+                ),
+                step.templateKey,
+            ).toBe(true);
+        }
+        expect(TESTING_SEQUENCE.key).not.toBe(WORKR_SEQUENCE.key);
+    });
+
+    it('gives every message its own utm_content', () => {
+        const all = TESTING_SEQUENCE.steps.map((step) => step.utmContent);
+        expect(new Set(all).size).toBe(all.length);
     });
 });

@@ -17,6 +17,11 @@ model Run {
   status          RunStatus @default(SCHEDULED)
   /// When Day 0 is due.
   startAt         DateTime  @map("start_at")
+  /// Testing switch: record what would be sent instead of calling a provider.
+  dryRun          Boolean   @default(false) @map("dry_run")
+  /// Testing switch (the test clock): when set, one sequence day lasts this many minutes and the send window
+  /// does not apply. Null for a real run. The API refuses it in production.
+  dayMinutes      Int?      @map("day_minutes")
   pausedAt        DateTime? @map("paused_at")
   completedAt     DateTime? @map("completed_at")
   cancelledAt     DateTime? @map("cancelled_at")

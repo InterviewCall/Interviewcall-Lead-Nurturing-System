@@ -18,6 +18,8 @@ export const DELIVERY_EVENT_TYPES = [
     'rendering_failed',
     'opened',
     'clicked',
+    /** WhatsApp: the provider could not deliver it. */
+    'failed',
 ] as const;
 
 export type DeliveryEventType = (typeof DELIVERY_EVENT_TYPES)[number];

@@ -29,6 +29,13 @@ const awsError = (name: string, status: number) =>
 const nodeError = (code: string) => Object.assign(new Error(code), { code });
 
 describe('SesEmailSender', () => {
+    it('leaves the unsubscribe headers out of mail that has no unsubscribe link', async () => {
+        const send = vi.fn().mockResolvedValue({ MessageId: 'ses-2' });
+        const { unsubscribeUrl: _omitted, ...transactional } = email;
+        await senderWith(send).send(transactional);
+        expect(send.mock.calls[0][0].input.Content.Simple.Headers).toBeUndefined();
+    });
+
     it('sends with the run sender, the message tag and one-click unsubscribe headers', async () => {
         const send = vi.fn().mockResolvedValue({ MessageId: 'ses-1' });
         await expect(senderWith(send).send(email)).resolves.toEqual({

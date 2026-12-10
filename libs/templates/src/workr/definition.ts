@@ -1,3 +1,4 @@
+import { TESTING_SEQUENCE_KEY } from '../../../contracts/src/testing-sequence.js';
 import type { TemplateChannel } from '../channels.js';
 
 /** The WorkR nurture as it runs today in User-Service and notification-service. */
@@ -89,5 +90,23 @@ export const WORKR_SEQUENCE = {
         step(10, 'EMAIL', 'DecisionFramingWorkr', 'workr_d10_decision'),
         step(12, 'WHATSAPP', 'ReadinessAccessWorkrWA', 'workr_d12_whatsapp'),
         step(15, 'EMAIL', 'CloseActiveNurtureWorkr', 'workr_d15_close'),
+    ],
+};
+
+/**
+ * A short sequence for trying the whole flow in minutes instead of 15 days: four messages over three days.
+ * It uses WorkR's real templates (the WhatsApp ones are the campaigns AiSensy already knows), so what arrives is
+ * what a lead would get. Start it with the test clock at 2 minutes a day: Day 0 goes out at once, Day 1 two
+ * minutes later and Day 2 four minutes later. It is only added outside production and is never the default.
+ */
+export const TESTING_SEQUENCE = {
+    key: TESTING_SEQUENCE_KEY,
+    version: 1,
+    name: 'Testing sequence',
+    steps: [
+        step(0, 'EMAIL', 'ProblemDiagnosisWorkr', 'testing_d00_email'),
+        step(0, 'WHATSAPP', 'ProblemDiagnosisWorkr', 'testing_d00_whatsapp'),
+        step(1, 'EMAIL', 'ReframeWorkr', 'testing_d01_email'),
+        step(2, 'WHATSAPP', 'AbhinayProofWorkrWA', 'testing_d02_whatsapp'),
     ],
 };

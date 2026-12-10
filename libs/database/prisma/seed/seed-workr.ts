@@ -1,8 +1,10 @@
 import {
+    TESTING_SEQUENCE,
     WORKR_LEAD_SOURCE,
     WORKR_SENDER_PROFILE_NAME,
     WORKR_SEQUENCE,
     workrLinkUrl,
+    type SequenceStepDefinition,
 } from '../../../templates/src/workr/definition.js';
 import { loadWorkrTemplates } from '../../../templates/src/workr/load.js';
 import type { PrismaClient } from '../../src/generated/prisma/client.js';
@@ -10,7 +12,7 @@ import type { PrismaClient } from '../../src/generated/prisma/client.js';
 type Env = Record<string, string | undefined>;
 
 /**
- * Loads the WorkR 15-day sequence. Only missing rows are created: a template or sequence version that
+ * Loads the WorkR 15-day sequence, and, outside production, the short testing sequence. Only missing rows are created: a template or sequence version that
  * exists is never rewritten, because messages may already have been sent from it. To change one, add a version.
  */
 export async function seedWorkr(prisma: PrismaClient, env: Env): Promise<void> {
@@ -52,7 +54,25 @@ export async function seedWorkr(prisma: PrismaClient, env: Env): Promise<void> {
         templateIds.set(`${channel}:${key}`, row.id);
     }
 
-    const { key, version, name, steps } = WORKR_SEQUENCE;
+    const linkUrl = workrLinkUrl(env.READINESS_LINK_BASE_URL);
+    await seedSequence(prisma, WORKR_SEQUENCE, linkUrl, templateIds);
+    // The short testing sequence is for trying the flow in minutes; production has no use for it.
+    if (env.NODE_ENV !== 'production')
+        await seedSequence(prisma, TESTING_SEQUENCE, linkUrl, templateIds);
+}
+
+async function seedSequence(
+    prisma: PrismaClient,
+    definition: {
+        key: string;
+        version: number;
+        name: string;
+        steps: readonly SequenceStepDefinition[];
+    },
+    linkUrl: string,
+    templateIds: ReadonlyMap<string, number>,
+): Promise<void> {
+    const { key, version, name, steps } = definition;
     const existing = await prisma.sequence.findUnique({
         where: { key_version: { key, version } },
         select: { id: true },
@@ -68,7 +88,7 @@ export async function seedWorkr(prisma: PrismaClient, env: Env): Promise<void> {
             key,
             version,
             name,
-            linkUrl: workrLinkUrl(env.READINESS_LINK_BASE_URL),
+            linkUrl,
             steps: {
                 create: steps.map((step) => {
                     const templateId = templateIds.get(

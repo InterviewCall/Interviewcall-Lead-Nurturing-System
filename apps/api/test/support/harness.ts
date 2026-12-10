@@ -1,6 +1,6 @@
 import { Global, Module } from '@nestjs/common';
 import { getQueueToken } from '@nestjs/bullmq';
-import { Test } from '@nestjs/testing';
+import { Test, type TestingModuleBuilder } from '@nestjs/testing';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 import { ThrottlerGuard } from '@nestjs/throttler';
 import argon2 from 'argon2';
@@ -12,6 +12,7 @@ import { UserRole, UserStatus } from '@app/prisma';
 import { ApiModule } from '../../src/api.module.js';
 import { configureApp } from '../../src/app.setup.js';
 import { loadConfig } from '../../src/config/app.config.js';
+import { TeamWelcomeGateway } from '../../src/users/team-welcome.gateway.js';
 import { createFakeDatabase, type FakeDatabase } from './fake-database.js';
 
 export const ORIGIN = 'http://localhost:3100';
@@ -55,7 +56,18 @@ export const fakeRedis = {
 
 /** Stands in for the BullMQ queues: tests read what the API asked the worker to do. */
 export const fakeQueues = {
-    add: vi.fn(async (_name: string, _data: unknown) => ({ id: '1' })),
+    add: vi.fn(
+        async (_name: string, _data: unknown, _options?: unknown) => ({
+            id: '1',
+        }),
+    ),
+};
+
+/** Stands in for the gateway that hands the welcome email to the worker: tests read what it was asked to send. */
+export const fakeTeamWelcome = {
+    send: vi.fn(async (_job: unknown): Promise<unknown> => ({
+        status: 'sent',
+    })),
 };
 
 const queueProviders = QUEUE_NAMES.map((name) => ({
@@ -70,24 +82,36 @@ class FakeQueuesModule {}
 /** The real API with a fake database and a fake Redis, so these tests need no servers. */
 export async function buildApp(
     db: FakeDatabase,
-    { throttle = false } = {},
+    {
+        throttle = false,
+        configure,
+    }: {
+        throttle?: boolean;
+        /** Replace more of the app, for instance a provider that would reach a real service. */
+        configure?: (builder: TestingModuleBuilder) => void;
+    } = {},
 ): Promise<NestExpressApplication> {
     process.env.ALLOWED_ORIGINS = ORIGIN;
     process.env.COOKIE_SECURE = 'false';
     process.env.SESSION_COOKIE_NAME = 'lns_session';
     fakeQueues.add.mockClear();
     fakeQueues.add.mockImplementation(async () => ({ id: '1' }));
+    fakeTeamWelcome.send.mockReset();
+    fakeTeamWelcome.send.mockImplementation(async () => ({ status: 'sent' }));
     const builder = Test.createTestingModule({ imports: [ApiModule] })
         .overrideModule(QueuesModule)
         .useModule(FakeQueuesModule)
         .overrideProvider(DatabaseService)
         .useValue(db)
         .overrideProvider(REDIS)
-        .useValue(fakeRedis);
+        .useValue(fakeRedis)
+        .overrideProvider(TeamWelcomeGateway)
+        .useValue(fakeTeamWelcome);
     if (!throttle)
         builder
             .overrideGuard(ThrottlerGuard)
             .useValue({ canActivate: () => true });
+    configure?.(builder);
     const moduleRef = await builder.compile();
     const app = moduleRef.createNestApplication<NestExpressApplication>();
     configureApp(app, loadConfig());

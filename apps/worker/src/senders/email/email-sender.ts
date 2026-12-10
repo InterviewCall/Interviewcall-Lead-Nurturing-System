@@ -12,8 +12,11 @@ export interface OutgoingEmail {
     subject: string;
     html: string;
     text: string;
-    /** Goes into the List-Unsubscribe header, which gives mail apps their own unsubscribe button. */
-    unsubscribeUrl: string;
+    /**
+     * Goes into the List-Unsubscribe header, which gives mail apps their own unsubscribe button. Left out for mail
+     * that is not a nurture message, such as a team member's welcome, which nobody can unsubscribe from.
+     */
+    unsubscribeUrl?: string;
 }
 
 export interface EmailSender {
