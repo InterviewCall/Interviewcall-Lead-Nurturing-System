@@ -3,16 +3,25 @@ import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
 import { QueuesModule, RedisModule } from '@app/common';
 import { DatabaseModule } from '@app/database';
+import { AlertsModule } from './alerts/alerts.module.js';
 import { AuditModule } from './audit/audit.module.js';
 import { AuthGuard } from './auth/auth.guard.js';
 import { AuthModule } from './auth/auth.module.js';
+import { ComplianceModule } from './compliance/compliance.module.js';
 import { RolesGuard } from './auth/roles.guard.js';
 import { AppConfigModule } from './config/app.config.js';
+import { DeliveryModule } from './delivery/delivery.module.js';
 import { HealthModule } from './health/health.module.js';
 import { ImportsModule } from './imports/imports.module.js';
 import { LeadSourcesModule } from './lead-sources/lead-sources.module.js';
 import { LeadsModule } from './leads/leads.module.js';
+import { ExportsModule } from './exports/exports.module.js';
+import { MessagesModule } from './messages/messages.module.js';
+import { ReportsModule } from './reports/reports.module.js';
+import { RunsModule } from './runs/runs.module.js';
+import { SequencesModule } from './sequences/sequences.module.js';
 import { UsersModule } from './users/users.module.js';
+import { WebhooksModule } from './webhooks/webhooks.module.js';
 
 /** The API handles people and, later, provider webhooks. It never sends a message: that is the worker's job. */
 @Module({
@@ -33,6 +42,15 @@ import { UsersModule } from './users/users.module.js';
         LeadSourcesModule,
         LeadsModule,
         ImportsModule,
+        RunsModule,
+        SequencesModule,
+        ComplianceModule,
+        MessagesModule,
+        AlertsModule,
+        ReportsModule,
+        ExportsModule,
+        DeliveryModule,
+        WebhooksModule,
         HealthModule,
     ],
     providers: [
