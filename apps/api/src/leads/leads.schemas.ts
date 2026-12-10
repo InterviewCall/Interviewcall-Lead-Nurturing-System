@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { pageOf, paginationShape } from '../common/pagination.js';
+import { LEAD_RUN_STATUSES } from './types/lead.types.js';
 
 // Generous caps only: what a value may contain is decided by the lead rules, which explain every problem at once.
 const text = (max: number) => z.string().max(max);
@@ -22,16 +23,48 @@ export const createLeadSchema = z
     })
     .strict();
 
+/** Which leads to list: the same filters the list and its CSV export both take. */
+export const leadFilterShape = {
+    q: z
+        .string()
+        .trim()
+        .max(100)
+        .optional()
+        .describe('Matches name, email, phone or company'),
+    sourceId: z.coerce.number().int().positive().optional(),
+    runStatus: z
+        .enum(LEAD_RUN_STATUSES)
+        .optional()
+        .describe(
+            'none: never in a run. active: in a run that is still going. completed or stopped: has been through such a run and is not in a running one now.',
+        ),
+};
+
+export const updateLeadSchema = z
+    .object({
+        fullName: text(500).optional(),
+        email: text(500).optional(),
+        phone: text(100)
+            .nullish()
+            .describe('Any format; stored as +<country code><number>. null removes it.'),
+        company: text(500).nullish(),
+        ctc: text(500).nullish(),
+        graduationYear: z
+            .union([text(20), z.number().int()])
+            .nullish()
+            .describe('A year from 1900 to 2099'),
+        domain: text(500).nullish(),
+        sourceId: z.number().int().positive().optional(),
+    })
+    .strict()
+    .refine((body) => Object.keys(body).length > 0, {
+        message: 'Send at least one field to change',
+    });
+
 export const listLeadsQuerySchema = z
     .object({
         ...paginationShape,
-        q: z
-            .string()
-            .trim()
-            .max(100)
-            .optional()
-            .describe('Matches name, email, phone or company'),
-        sourceId: z.coerce.number().int().positive().optional(),
+        ...leadFilterShape,
     })
     .strict();
 
@@ -59,6 +92,15 @@ export const leadResponseSchema = z.object({
 });
 
 export const leadPageResponseSchema = pageOf(leadResponseSchema);
+
+export const updateLeadResponseSchema = z.object({
+    lead: leadResponseSchema,
+    changed: z
+        .array(z.string())
+        .describe('The fields that changed. Empty when nothing did.'),
+    warnings: z.array(z.string()),
+    doNotContact: z.object({ email: z.boolean(), whatsapp: z.boolean() }),
+});
 
 export const createLeadResponseSchema = z.object({
     outcome: z

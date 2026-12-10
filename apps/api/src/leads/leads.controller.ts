@@ -1,9 +1,12 @@
 import {
     Body,
     Controller,
+    Delete,
     Get,
+    HttpCode,
     Param,
     ParseIntPipe,
+    Patch,
     Post,
     Query,
     Req,
@@ -11,7 +14,9 @@ import {
 } from '@nestjs/common';
 import { ApiCookieAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
+import { UserRole } from '@app/prisma';
 import { CurrentUser } from '../common/decorators/current-user.decorator.js';
+import { Roles } from '../common/decorators/roles.decorator.js';
 import { clientIp } from '../common/http/authenticated-request.js';
 import type { AuthUser } from '../common/types/authenticated-request.types.js';
 import type { Page } from '../common/types/pagination.types.js';
@@ -28,13 +33,20 @@ import {
     leadPageResponseSchema,
     leadResponseSchema,
     listLeadsQuerySchema,
+    updateLeadResponseSchema,
+    updateLeadSchema,
 } from './leads.schemas.js';
 import { LeadsService } from './leads.service.js';
 import type {
     CreateLeadInput,
     ListLeadsQuery,
+    UpdateLeadInput,
 } from './types/lead-input.types.js';
-import type { CreateLeadResponse, LeadResponse } from './types/lead.types.js';
+import type {
+    CreateLeadResponse,
+    LeadResponse,
+    UpdateLeadResponse,
+} from './types/lead.types.js';
 
 @ApiTags('leads')
 @ApiCookieAuth()
@@ -92,5 +104,42 @@ export class LeadsController {
     async get(@Param('id', ParseIntPipe) id: number): Promise<LeadResponse> {
         const { lead, activeRun } = await this.leads.get(id);
         return toLeadResponse(lead, activeRun);
+    }
+
+    @Patch(':id')
+    @ApiOperation({
+        summary:
+            'Edit a lead. Only the fields sent change; null clears an optional one. A value that cannot be used is refused.',
+    })
+    @ApiZodBody(updateLeadSchema)
+    @ApiZodResponse(200, updateLeadResponseSchema)
+    async update(
+        @Param('id', ParseIntPipe) id: number,
+        @Body(new ZodValidationPipe(updateLeadSchema)) dto: UpdateLeadInput,
+        @CurrentUser() actor: AuthUser,
+        @Req() req: Request,
+    ): Promise<UpdateLeadResponse> {
+        const result = await this.leads.update(id, dto, actor, clientIp(req));
+        return {
+            lead: toLeadResponse(result.lead, result.activeRun),
+            changed: result.changed,
+            warnings: result.warnings,
+            doNotContact: result.doNotContact,
+        };
+    }
+
+    @Delete(':id')
+    @Roles(UserRole.ADMIN)
+    @HttpCode(204)
+    @ApiOperation({
+        summary:
+            'Remove a lead with their runs, messages and delivery reports. Refused while they are in a run that is still going. A do-not-contact entry stays.',
+    })
+    async remove(
+        @Param('id', ParseIntPipe) id: number,
+        @CurrentUser() actor: AuthUser,
+        @Req() req: Request,
+    ): Promise<void> {
+        await this.leads.remove(id, actor, clientIp(req));
     }
 }

@@ -1,8 +1,14 @@
 import { Injectable } from '@nestjs/common';
 import { DatabaseService } from '@app/database';
 import { Channel, EnrollmentStatus, Prisma } from '@app/prisma';
-import { asExtra, type LeadChanges } from '@app/common';
-import type { LeadFilter, LeadRecord, NewLead } from './types/lead.types.js';
+import { asExtra, type LeadChanges, type SuppressionEntry } from '@app/common';
+import type {
+    LeadEdit,
+    LeadFilter,
+    LeadRecord,
+    LeadRunStatus,
+    NewLead,
+} from './types/lead.types.js';
 
 const leadSelect = {
     id: true,
@@ -27,12 +33,54 @@ const toRecord = (row: LeadRow): LeadRecord => ({
     extra: asExtra(row.extra),
 });
 
-/** Thrown by create() when the email is already a lead, so callers never need Prisma error codes. */
+/** Thrown by remove() when the lead is in a run that is still going. */
+export class LeadInRunError extends Error {
+    constructor(readonly leadId: number) {
+        super(`Lead ${leadId} is in a run that is still going`);
+        this.name = 'LeadInRunError';
+    }
+}
+
+/** Thrown by create() and update() when the email is already a lead, so callers never need Prisma error codes. */
 export class LeadEmailTakenError extends Error {
     constructor(readonly email: string) {
         super(`A lead with email ${email} already exists`);
         this.name = 'LeadEmailTakenError';
     }
+}
+
+/** Where a lead stands with runs, as a database condition. */
+const RUN_STATUS_WHERE: Record<LeadRunStatus, Prisma.LeadWhereInput> = {
+    none: { enrollments: { none: {} } },
+    active: { enrollments: { some: { status: EnrollmentStatus.ACTIVE } } },
+    completed: {
+        enrollments: {
+            some: { status: EnrollmentStatus.COMPLETED },
+            none: { status: EnrollmentStatus.ACTIVE },
+        },
+    },
+    stopped: {
+        enrollments: {
+            some: { status: EnrollmentStatus.STOPPED },
+            none: { status: EnrollmentStatus.ACTIVE },
+        },
+    },
+};
+
+/** The leads a filter picks. Shared with the export, so a list and its file agree. */
+export function leadWhere(filter: LeadFilter): Prisma.LeadWhereInput {
+    return {
+        ...(filter.sourceId && { sourceId: filter.sourceId }),
+        ...(filter.runStatus && RUN_STATUS_WHERE[filter.runStatus]),
+        ...(filter.q && {
+            OR: [
+                { fullName: { contains: filter.q } },
+                { email: { contains: filter.q } },
+                { phone: { contains: filter.q } },
+                { company: { contains: filter.q } },
+            ],
+        }),
+    };
 }
 
 @Injectable()
@@ -71,31 +119,66 @@ export class LeadRepository {
         }
     }
 
-    async update(id: number, changes: LeadChanges): Promise<LeadRecord> {
-        return toRecord(
-            await this.db.lead.update({
-                where: { id },
-                data: changes,
-                select: leadSelect,
-            }),
-        );
+    async update(
+        id: number,
+        changes: LeadChanges | LeadEdit,
+    ): Promise<LeadRecord> {
+        try {
+            return toRecord(
+                await this.db.lead.update({
+                    where: { id },
+                    data: changes,
+                    select: leadSelect,
+                }),
+            );
+        } catch (error) {
+            if (
+                error instanceof Prisma.PrismaClientKnownRequestError &&
+                error.code === 'P2002'
+            ) {
+                throw new LeadEmailTakenError(
+                    'email' in changes && changes.email ? changes.email : '',
+                );
+            }
+            throw error;
+        }
+    }
+
+    /**
+     * Takes a lead out of the system with every run, message and delivery report that was theirs. A person on the
+     * do-not-contact list stays on it: that list is kept by address, not by lead. Refused while a run is going.
+     */
+    async remove(id: number): Promise<{ enrollments: number }> {
+        try {
+            return await this.db.$transaction(async (tx) => {
+                const going = await tx.enrollment.count({
+                    where: { leadId: id, status: EnrollmentStatus.ACTIVE },
+                });
+                if (going > 0) throw new LeadInRunError(id);
+                // Messages and their reports go with the enrollment (cascade).
+                const { count } = await tx.enrollment.deleteMany({
+                    where: { leadId: id },
+                });
+                await tx.lead.delete({ where: { id } });
+                return { enrollments: count };
+            });
+        } catch (error) {
+            // A run took the lead in between the check and the delete.
+            if (
+                error instanceof Prisma.PrismaClientKnownRequestError &&
+                error.code === 'P2003'
+            ) {
+                throw new LeadInRunError(id);
+            }
+            throw error;
+        }
     }
 
     async findPage(
         filter: LeadFilter,
         paging: { skip: number; take: number },
     ): Promise<{ items: LeadRecord[]; total: number }> {
-        const where: Prisma.LeadWhereInput = {
-            ...(filter.sourceId && { sourceId: filter.sourceId }),
-            ...(filter.q && {
-                OR: [
-                    { fullName: { contains: filter.q } },
-                    { email: { contains: filter.q } },
-                    { phone: { contains: filter.q } },
-                    { company: { contains: filter.q } },
-                ],
-            }),
-        };
+        const where = leadWhere(filter);
 
         const [rows, total] = await this.db.$transaction([
             this.db.lead.findMany({
@@ -120,16 +203,21 @@ export class LeadRepository {
         return new Set(rows.map((row) => row.leadId));
     }
 
-    /** The addresses, out of these, that must not be contacted on this channel. */
-    async suppressed(
-        channel: Channel,
-        addresses: string[],
-    ): Promise<Set<string>> {
-        if (addresses.length === 0) return new Set();
-        const rows = await this.db.suppression.findMany({
-            where: { channel, address: { in: addresses } },
-            select: { address: true },
+    /** Every do-not-contact entry that matches this person's email or phone. */
+    async suppressionsFor(
+        email: string,
+        phone: string | null,
+    ): Promise<SuppressionEntry[]> {
+        return this.db.suppression.findMany({
+            where: {
+                OR: [
+                    { channel: Channel.EMAIL, address: email },
+                    ...(phone
+                        ? [{ channel: Channel.WHATSAPP, address: phone }]
+                        : []),
+                ],
+            },
+            select: { channel: true, reason: true },
         });
-        return new Set(rows.map((row) => row.address));
     }
 }

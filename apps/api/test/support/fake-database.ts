@@ -216,6 +216,21 @@ export function createFakeDatabase() {
             leadSources.push(row);
             return project(row, select);
         },
+        async update({ where, data, select }: Row) {
+            const row = leadSources.find((s) => s.id === where.id);
+            if (!row)
+                throw new Prisma.PrismaClientKnownRequestError('Not found', {
+                    code: 'P2025',
+                    clientVersion: 'test',
+                });
+            if (
+                data.name !== undefined &&
+                leadSources.some((s) => s.id !== row.id && s.name === data.name)
+            )
+                throw duplicate();
+            Object.assign(row, data, { updatedAt: new Date() });
+            return project(row, select);
+        },
     };
 
     const lead = {
@@ -247,6 +262,11 @@ export function createFakeDatabase() {
         },
         async update({ where, data, select }: Row) {
             const row = leads.find((l) => l.id === where.id)!;
+            if (
+                data.email !== undefined &&
+                leads.some((l) => l.id !== row.id && l.email === data.email)
+            )
+                throw duplicate();
             Object.assign(row, data, { updatedAt: new Date() });
             return project(row, select, leadRelations);
         },

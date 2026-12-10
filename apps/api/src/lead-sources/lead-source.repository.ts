@@ -4,6 +4,7 @@ import { Prisma } from '@app/prisma';
 import type {
     CreateLeadSourceInput,
     LeadSourceRecord,
+    UpdateLeadSourceInput,
 } from './types/lead-source.types.js';
 
 const select = {
@@ -49,6 +50,27 @@ export class LeadSourceRepository {
                 error.code === 'P2002'
             ) {
                 throw new LeadSourceNameTakenError(data.name);
+            }
+            throw error;
+        }
+    }
+
+    /** Null when there is no such source. */
+    async update(
+        id: number,
+        data: UpdateLeadSourceInput,
+    ): Promise<LeadSourceRecord | null> {
+        try {
+            return await this.db.leadSource.update({
+                where: { id },
+                data,
+                select,
+            });
+        } catch (error) {
+            if (error instanceof Prisma.PrismaClientKnownRequestError) {
+                if (error.code === 'P2025') return null;
+                if (error.code === 'P2002')
+                    throw new LeadSourceNameTakenError(data.name ?? '');
             }
             throw error;
         }

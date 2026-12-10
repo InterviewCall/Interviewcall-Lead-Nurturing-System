@@ -1,4 +1,8 @@
-import { ConflictException, Injectable } from '@nestjs/common';
+import {
+    ConflictException,
+    Injectable,
+    NotFoundException,
+} from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
 import type { AuthUser } from '../common/types/authenticated-request.types.js';
 import {
@@ -8,6 +12,7 @@ import {
 import type {
     CreateLeadSourceInput,
     LeadSourceRecord,
+    UpdateLeadSourceInput,
 } from './types/lead-source.types.js';
 
 @Injectable()
@@ -45,5 +50,35 @@ export class LeadSourcesService {
             }
             throw error;
         }
+    }
+
+    /** Renames a source, changes its footer or switches it on or off. Only the fields sent change. */
+    async update(
+        id: number,
+        dto: UpdateLeadSourceInput,
+        actor: AuthUser,
+        ip: string | null,
+    ): Promise<LeadSourceRecord> {
+        let source: LeadSourceRecord | null;
+        try {
+            source = await this.sources.update(id, dto);
+        } catch (error) {
+            if (error instanceof LeadSourceNameTakenError) {
+                throw new ConflictException(
+                    'A lead source with this name already exists',
+                );
+            }
+            throw error;
+        }
+        if (!source) throw new NotFoundException('Lead source not found');
+        await this.audit.record({
+            userId: actor.id,
+            action: 'lead_source.update',
+            entity: 'lead_source',
+            entityId: source.id,
+            detail: { fields: Object.keys(dto) },
+            ip,
+        });
+        return source;
     }
 }
