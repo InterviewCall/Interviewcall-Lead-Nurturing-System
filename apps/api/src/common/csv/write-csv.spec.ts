@@ -1,4 +1,4 @@
-import { csvCell, toCsv } from './write-csv.js';
+import { csvCell, csvLines, istStamp, toCsv } from './write-csv.js';
 
 describe('csvCell', () => {
     it('quotes only what needs it', () => {
@@ -34,5 +34,24 @@ describe('toCsv', () => {
                 ['2', 'Email is missing'],
             ]),
         ).toBe('﻿Row,Problem\r\n2,Email is missing\r\n');
+    });
+});
+
+describe('csvLines', () => {
+    it('writes rows without the byte-order mark, and nothing for no rows', () => {
+        expect(csvLines([['a', 'b'], ['c']])).toBe('a,b\r\nc\r\n');
+        expect(csvLines([])).toBe('');
+    });
+});
+
+describe('istStamp', () => {
+    it('writes Indian time to the minute', () => {
+        expect(istStamp(new Date('2026-12-09T10:41:30Z'))).toBe(
+            '2026-12-09 16:11',
+        );
+        expect(istStamp(new Date('2026-12-09T19:00:00Z'))).toBe(
+            '2026-12-10 00:30',
+        );
+        expect(istStamp(null)).toBe('');
     });
 });

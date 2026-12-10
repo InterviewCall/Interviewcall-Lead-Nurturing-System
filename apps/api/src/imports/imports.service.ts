@@ -22,7 +22,7 @@ import type { AuthUser } from '../common/types/authenticated-request.types.js';
 import type { Page } from '../common/types/pagination.types.js';
 import { LeadSourceRepository } from '../lead-sources/lead-source.repository.js';
 import { CsvFileError, parseCsv } from './csv/parse-csv.js';
-import { toCsv } from './csv/write-csv.js';
+import { toCsv } from '../common/csv/write-csv.js';
 import { ImportRepository } from './import.repository.js';
 import type {
     ListImportRowsQuery,

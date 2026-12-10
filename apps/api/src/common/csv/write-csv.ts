@@ -15,3 +15,24 @@ export function csvCell(value: string): string {
 export function toCsv(rows: string[][]): string {
     return `﻿${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
+
+/** The rows as CSV lines, without the byte-order mark, so a long file can be written in pieces. */
+export function csvLines(rows: string[][]): string {
+    return rows.length === 0
+        ? ''
+        : `${rows.map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
+}
+
+/** How a file starts, so Excel reads it as UTF-8. */
+export const CSV_BOM = '﻿';
+
+const IST_OFFSET_MS = 330 * 60 * 1000;
+
+/** A moment as Indian time, "2026-12-09 16:11", which is what the staff read. Empty for none. */
+export function istStamp(date: Date | null | undefined): string {
+    if (!date) return '';
+    return new Date(date.getTime() + IST_OFFSET_MS)
+        .toISOString()
+        .slice(0, 16)
+        .replace('T', ' ');
+}
