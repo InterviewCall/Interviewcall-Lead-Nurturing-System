@@ -41,14 +41,20 @@ scp -r deploy ubuntu@<server>:/tmp/deploy
 ssh ubuntu@<server> 'sudo bash /tmp/deploy/bootstrap-server.sh'
 ```
 
-This installs Docker, adds swap, creates `/opt/lead-nurturing` with a `.env` holding new database and Redis passwords, and schedules the nightly backup. Log in again and fill in `/opt/lead-nurturing/.env`:
+This installs Docker, adds swap, creates `/opt/lead-nurturing` with a `.env` holding new database and Redis passwords and the unsubscribe and AiSensy webhook secrets, and schedules the nightly backup. Log in again and fill in `/opt/lead-nurturing/.env`:
 
 | Key | Value |
 | --- | --- |
 | `API_DOMAIN` | The API's domain, e.g. `nurture-api.example.com` |
 | `ALLOWED_ORIGINS` | The dashboard's address. Until there is one, `https://` followed by the API domain |
 | `AISENSY_API_KEY` | Required: the worker will not start in production without it |
+| `PUBLIC_API_URL` | Required: `https://` followed by `API_DOMAIN`. It is the address in every unsubscribe link |
+| `MAIL_EVENTS_TOPIC_ARN` | The SNS topic SES reports to. Without it emails never show as delivered. Setup is in the main README, under "Delivery tracking" |
+| `DASHBOARD_URL` | Optional but worth setting: where team members sign in, which the welcome email links to. Left out, the first address in `ALLOWED_ORIGINS` is used. `SYSTEM_MAIL_FROM_EMAIL` and `SYSTEM_MAIL_FROM_NAME` change who that email is from (default `admin@notification.workr.club`, which must be on a verified SES identity) |
+| `ALERT_WEBHOOK_URL` | Optional: a Slack incoming webhook that receives warnings |
 | `SEED_*` | The first admin, and a sender address on a verified SES identity |
+
+Give `AISENSY_WEBHOOK_SECRET` (filled in for you) to AiSensy as the secret of its message-status webhook, which points at `https://<API_DOMAIN>/api/v1/webhooks/aisensy`.
 
 ### 3. GitHub
 

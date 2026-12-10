@@ -49,7 +49,7 @@ if [[ -f "$APP_DIR/.env" ]]; then
 else
   log "Creating $APP_DIR/.env with new passwords"
   install -o "$APP_USER" -g "$APP_USER" -m 600 "$SOURCE_DIR/server.env.example" "$APP_DIR/.env"
-  for key in MYSQL_PASSWORD MYSQL_ROOT_PASSWORD REDIS_PASSWORD; do
+  for key in MYSQL_PASSWORD MYSQL_ROOT_PASSWORD REDIS_PASSWORD UNSUBSCRIBE_SECRET AISENSY_WEBHOOK_SECRET; do
     sed -i "s/^$key=$/$key=$(openssl rand -hex 24)/" "$APP_DIR/.env"
   done
 fi
@@ -64,6 +64,6 @@ log "Done"
 cat <<NEXT
 Next:
   1. Log out and in again, so that $APP_USER can use Docker.
-  2. Fill in $APP_DIR/.env: API_DOMAIN, ALLOWED_ORIGINS and AISENSY_API_KEY at least.
+  2. Fill in $APP_DIR/.env: API_DOMAIN, PUBLIC_API_URL, ALLOWED_ORIGINS and AISENSY_API_KEY at least.
   3. Add the GitHub secrets and push to main (see deploy/README.md).
 NEXT
