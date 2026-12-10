@@ -19,8 +19,8 @@ SETTLE_SECONDS="${SETTLE_SECONDS:-10}"
 REGISTRY="${REGISTRY:-ghcr.io}"
 
 # Must be present and non-empty in .env
-REQUIRED_ENV=(API_DOMAIN ALLOWED_ORIGINS MYSQL_PASSWORD MYSQL_ROOT_PASSWORD REDIS_PASSWORD
-  MAIL_DRIVER AWS_REGION WHATSAPP_DRIVER AISENSY_API_KEY)
+REQUIRED_ENV=(API_DOMAIN ALLOWED_ORIGINS PUBLIC_API_URL UNSUBSCRIBE_SECRET MYSQL_PASSWORD MYSQL_ROOT_PASSWORD
+  REDIS_PASSWORD MAIL_DRIVER AWS_REGION WHATSAPP_DRIVER AISENSY_API_KEY)
 
 # Exits 0 when the API answers and the worker has reported in since the time given. Runs inside the API container.
 # shellcheck disable=SC2016 # the $1 is JavaScript's, not the shell's
@@ -71,6 +71,15 @@ preflight() {
   [[ "$(env_value MAIL_DRIVER)" == "ses" ]] || die "MAIL_DRIVER must be 'ses' on a server"
   [[ "$(env_value WHATSAPP_DRIVER)" == "aisensy" ]] || die "WHATSAPP_DRIVER must be 'aisensy' on a server"
   [[ "$(env_value MYSQL_PASSWORD)" =~ ^[A-Za-z0-9]+$ ]] || die "MYSQL_PASSWORD may only use letters and digits (it goes into a connection address)"
+  # the API and the worker both refuse to start on these, so say so now rather than after a failed release
+  [[ "$(env_value PUBLIC_API_URL)" == https://* ]] || die "PUBLIC_API_URL must start with https:// (it is the address in unsubscribe links)"
+  local unsubscribe_secret
+  unsubscribe_secret="$(env_value UNSUBSCRIBE_SECRET)"
+  (( ${#unsubscribe_secret} >= 32 )) || die "UNSUBSCRIBE_SECRET must be at least 32 characters (bootstrap-server.sh makes one)"
+  local webhook_secret
+  webhook_secret="$(env_value AISENSY_WEBHOOK_SECRET)"
+  [[ -z "$webhook_secret" ]] || (( ${#webhook_secret} >= 16 )) || die "AISENSY_WEBHOOK_SECRET must be at least 16 characters (or leave it empty)"
+  [[ -n "$(env_value COOKIE_DOMAIN)" ]] || warn "COOKIE_DOMAIN is empty: the dashboard only signs in if it is served from the API's own domain"
   [[ "$(env_value SWAGGER_ENABLED)" != "true" ]] || warn "SWAGGER_ENABLED=true publishes the API docs"
   [[ "$(env_value COOKIE_SECURE)" != "false" ]] || warn "COOKIE_SECURE=false sends the session cookie over plain HTTP"
 }

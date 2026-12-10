@@ -9,11 +9,11 @@ internet ──443──► Caddy ──► api ─────────► M
                            Redis ◄──────── worker ──► SES, AiSensy
 ```
 
-The worker does not send anything yet. Deploying now is useful for setting up the server and checking it end to end.
+The worker sends for real: email through SES and WhatsApp through AiSensy, as soon as a lead is due. Test with the test sequence and your own address before you import real leads.
 
 ## What a push to `main` does
 
-1. **CI** (`.github/workflows/ci.yml`, also on pull requests): lint, type check, unit and API tests, every migration applied to an empty MySQL, a check that the migrations match the schema, the seed, the build, and a check that the built API and worker start.
+1. **CI** (`.github/workflows/ci.yml`, also on pull requests): lint, type check, unit and API tests, every migration applied to an empty MySQL, a check that the migrations match the schema, the tests that need a real MySQL (`npm run test:db`), the seed, the build, and a check that the built API and worker start.
 2. **Build**: two images go to GitHub Container Registry, `ghcr.io/<owner>/<repo>` (API and worker) and `ghcr.io/<owner>/<repo>-tools` (migrations and seed), tagged `sha-<first 7 characters of the commit>`.
 3. **Release** (`deploy.sh` on the server): pull, start MySQL and Redis, apply migrations, replace the API and worker, and wait until the API answers and the new worker has checked in. A failed migration leaves the running API and worker untouched. An unhealthy release is replaced by the previous one.
 
@@ -23,7 +23,7 @@ The worker does not send anything yet. Deploying now is useful for setting up th
 
 - Ubuntu 24.04 with a 30 GB disk. The images are built for ARM (a t4g.medium, 4 GB, is enough to start). For an x86 server, set the `SERVER_ARCH` variable below to `amd64`.
 - An Elastic IP, and a DNS A record that points the API's domain at it.
-- Security group: 80 and 443 open to everyone, 22 for key login (GitHub's runners have no fixed addresses). Never open 3306, 6379 or 4000.
+- Security group: 80 and 443 (TCP, and UDP for HTTP/3) open to everyone, 22 for key login (GitHub's runners have no fixed addresses). Never open 3306, 6379 or 4000.
 - Email: give the instance an IAM role that allows `ses:SendEmail` and `ses:SendRawEmail`. Containers can only use the role if the metadata hop limit is 2:
 
   ```sh
@@ -49,12 +49,13 @@ This installs Docker, adds swap, creates `/opt/lead-nurturing` with a `.env` hol
 | `ALLOWED_ORIGINS` | The dashboard's address. Until there is one, `https://` followed by the API domain |
 | `AISENSY_API_KEY` | Required: the worker will not start in production without it |
 | `PUBLIC_API_URL` | Required: `https://` followed by `API_DOMAIN`. It is the address in every unsubscribe link |
+| `COOKIE_DOMAIN` | The parent domain that the dashboard and the API share, with no leading dot, e.g. `interviewcall.club` for `nurture.interviewcall.club` and `nurture-api.interviewcall.club`. The sign-in cookie is `SameSite=Lax`, so without a shared parent domain the dashboard cannot sign anyone in |
 | `MAIL_EVENTS_TOPIC_ARN` | The SNS topic SES reports to. Without it emails never show as delivered. Setup is in the main README, under "Delivery tracking" |
 | `DASHBOARD_URL` | Optional but worth setting: where team members sign in, which the welcome email links to. Left out, the first address in `ALLOWED_ORIGINS` is used. `SYSTEM_MAIL_FROM_EMAIL` and `SYSTEM_MAIL_FROM_NAME` change who that email is from (default `admin@notification.workr.club`, which must be on a verified SES identity) |
 | `ALERT_WEBHOOK_URL` | Optional: a Slack incoming webhook that receives warnings |
 | `SEED_*` | The first admin, and a sender address on a verified SES identity |
 
-Give `AISENSY_WEBHOOK_SECRET` (filled in for you) to AiSensy as the secret of its message-status webhook, which points at `https://<API_DOMAIN>/api/v1/webhooks/aisensy`.
+Give `AISENSY_WEBHOOK_SECRET` (filled in for you) to AiSensy as the secret of its message-status webhook, which points at `https://<API_DOMAIN>/api/v1/webhooks/aisensy`. The API accepts the secret in an `X-Webhook-Secret` header, as a bearer token, or as `?secret=<value>` on the address, whichever AiSensy's form allows.
 
 ### 3. GitHub
 
