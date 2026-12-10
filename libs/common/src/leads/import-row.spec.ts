@@ -35,7 +35,7 @@ describe('parseImportRow', () => {
             ),
         ).toEqual({
             ok: false,
-            reason: 'Name is missing; Email is not valid',
+            reason: 'Name is missing; Email is not valid; Phone number is missing',
         });
     });
 

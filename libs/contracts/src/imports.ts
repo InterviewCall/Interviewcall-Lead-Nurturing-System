@@ -1,4 +1,4 @@
-/** The lead fields a CSV column can fill. Only fullName and email are required. */
+/** The lead fields a CSV column can fill. fullName, email and phone are required. */
 export const LEAD_FIELDS = [
     'fullName',
     'email',
@@ -10,7 +10,7 @@ export const LEAD_FIELDS = [
 ] as const;
 export type LeadField = (typeof LEAD_FIELDS)[number];
 
-export const REQUIRED_LEAD_FIELDS = ['fullName', 'email'] as const;
+export const REQUIRED_LEAD_FIELDS = ['fullName', 'email', 'phone'] as const;
 
 /** What a column becomes: a lead field, an entry in the lead's `extra` details, or nothing. */
 export const IMPORT_TARGETS = [...LEAD_FIELDS, 'extra', 'ignore'] as const;
@@ -52,7 +52,7 @@ export type ImportSummary = {
     duplicate: number;
     inActiveRun: number;
     rejected: number;
-    /** Rows imported without a usable phone number, so their WhatsApp days are skipped. */
+    /** Rows imported without a usable phone number. A phone is required now, so new files always report 0; the count stays for older imports. */
     withoutPhone: number;
     /** Imported, but their email is on the do-not-contact list. */
     emailBlocked: number;

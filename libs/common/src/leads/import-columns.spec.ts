@@ -76,10 +76,11 @@ describe('suggestMapping', () => {
 });
 
 describe('mappingProblems', () => {
-    const headers = ['Name', 'Email', 'Notes'];
+    const headers = ['Name', 'Email', 'Phone', 'Notes'];
     const good: ImportMapping = [
         { header: 'Name', target: 'fullName' },
         { header: 'Email', target: 'email' },
+        { header: 'Phone', target: 'phone' },
         { header: 'Notes', target: 'extra' },
     ];
 
@@ -87,7 +88,7 @@ describe('mappingProblems', () => {
         expect(mappingProblems(good, headers)).toEqual([]);
     });
 
-    it('asks for a name and an email', () => {
+    it('asks for a name, an email and a phone', () => {
         const mapping: ImportMapping = good.map((column) => ({
             ...column,
             target: 'ignore',
@@ -95,14 +96,20 @@ describe('mappingProblems', () => {
         expect(mappingProblems(mapping, headers)).toEqual([
             'No column is mapped to Name',
             'No column is mapped to Email',
+            'No column is mapped to Phone',
         ]);
-        expect(unmappedRequired(mapping)).toEqual(['fullName', 'email']);
+        expect(unmappedRequired(mapping)).toEqual([
+            'fullName',
+            'email',
+            'phone',
+        ]);
     });
 
     it('does not let two columns fill one field', () => {
         const mapping: ImportMapping = [
             { header: 'Name', target: 'fullName' },
             { header: 'Email', target: 'email' },
+            { header: 'Phone', target: 'phone' },
             { header: 'Notes', target: 'email' },
         ];
         expect(mappingProblems(mapping, headers)).toEqual([
@@ -115,9 +122,10 @@ describe('mappingProblems', () => {
             { header: 'Name', target: 'fullName' },
             { header: 'Email', target: 'email' },
             { header: 'Phone', target: 'phone' },
+            { header: 'City', target: 'company' },
         ];
         expect(mappingProblems(mapping, headers)).toEqual([
-            '"Phone" is not a column of this file',
+            '"City" is not a column of this file',
             '"Notes" has no mapping',
         ]);
     });

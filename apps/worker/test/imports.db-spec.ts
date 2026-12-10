@@ -234,13 +234,13 @@ describe.skipIf(!process.env.DATABASE_URL)(
 
                 batchId = await upload(HEADERS, [
                     ['Asha Rao', email('asha'), '9876543210', 'Acme', 'hot'], // 2: new
-                    ['Ravi Kumar', email('ravi'), '12345', '', ''], // 3: new, phone unusable
-                    ['', email('nobody'), '', '', ''], // 4: no name
-                    ['Asha R', email('ASHA'), '', 'Globex', 'cold'], // 5: same person as row 2
+                    ['Ravi Kumar', email('ravi'), '12345', '', ''], // 3: phone cannot be used
+                    ['', email('nobody'), '9876543212', '', ''], // 4: no name
+                    ['Asha R', email('ASHA'), '9876543213', 'Globex', 'cold'], // 5: same person as row 2
                     ['Old Name', email('old'), '9876543211', 'NewCo', ''], // 6: update
-                    ['Busy Person', email('busy'), '', '', ''], // 7: in a run
+                    ['Busy Person', email('busy'), '9876543214', '', ''], // 7: in a run
                     ['Blocked One', email('blocked'), '9876500001', '', ''], // 8: new but blocked
-                    ['Bad Email', 'not-an-email', '', '', ''], // 9: bad email
+                    ['Bad Email', 'not-an-email', '9876543215', '', ''], // 9: bad email
                 ]);
             });
 
@@ -251,12 +251,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
                 expect(batch.status).toBe(ImportStatus.READY);
                 expect(batch.summary).toEqual({
                     total: 8,
-                    new: 3,
+                    new: 2,
                     update: 1,
                     duplicate: 1,
                     inActiveRun: 1,
-                    rejected: 2,
-                    withoutPhone: 1,
+                    rejected: 3,
+                    withoutPhone: 0,
                     emailBlocked: 1,
                     whatsappBlocked: 1,
                 });
@@ -264,7 +264,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
                 const rows = await rowsOf(batchId);
                 expect(rows.map((row) => row.outcome)).toEqual([
                     'NEW',
-                    'NEW',
+                    'REJECTED',
                     'REJECTED',
                     'DUPLICATE',
                     'UPDATE',
@@ -272,7 +272,9 @@ describe.skipIf(!process.env.DATABASE_URL)(
                     'NEW',
                     'REJECTED',
                 ]);
-                expect(rows[1]!.note).toMatch(/WhatsApp will be skipped/);
+                expect(rows[1]!.note).toBe(
+                    'Phone number is not a usable mobile number',
+                );
                 expect(rows[2]!.note).toBe('Name is missing');
                 expect(rows[3]!.note).toBe(
                     'Same email as row 2; merged into that lead',
@@ -321,12 +323,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
                 expect(batch.confirmedAt).not.toBeNull();
                 expect(batch.summary).toMatchObject({
                     total: 8,
-                    new: 3,
+                    new: 2,
                     update: 1,
                     duplicate: 1,
                     inActiveRun: 1,
-                    rejected: 2,
-                    withoutPhone: 1,
+                    rejected: 3,
+                    withoutPhone: 0,
                     emailBlocked: 1,
                     whatsappBlocked: 1,
                 });
@@ -342,10 +344,12 @@ describe.skipIf(!process.env.DATABASE_URL)(
                     sourceId,
                     extra: { Notes: 'hot' },
                 });
-                const ravi = await db.lead.findUniqueOrThrow({
-                    where: { email: email('ravi') },
-                });
-                expect(ravi.phone).toBeNull();
+                // A phone that cannot be used is refused, so that lead is not saved.
+                expect(
+                    await db.lead.findUnique({
+                        where: { email: email('ravi') },
+                    }),
+                ).toBeNull();
                 await db.lead.findUniqueOrThrow({
                     where: { email: email('blocked') },
                 });
@@ -391,7 +395,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
                 expect(leadOf(9)).toBeNull();
                 expect(rows.map((row) => row.outcome)).toEqual([
                     'NEW',
-                    'NEW',
+                    'REJECTED',
                     'REJECTED',
                     'DUPLICATE',
                     'UPDATE',
@@ -438,10 +442,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
 
         it('notices when the lead list changed between the check and the save', async () => {
             const batchId = await upload(
-                ['fullName', 'email'],
+                ['fullName', 'email', 'phoneNo'],
                 [
-                    ['Late Lead', email('late')],
-                    ['Other Lead', email('other')],
+                    ['Late Lead', email('late'), '9876543301'],
+                    ['Other Lead', email('other'), '9876543302'],
                 ],
             );
             await check.run(batchId);
@@ -455,6 +459,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
                 data: {
                     fullName: 'Late Lead',
                     email: email('late'),
+                    phone: '+919876543301',
                     sourceId: otherSourceId,
                 },
             });
@@ -476,10 +481,10 @@ describe.skipIf(!process.env.DATABASE_URL)(
 
         it('picks up where it stopped when saving was cut short', async () => {
             const batchId = await upload(
-                ['fullName', 'email'],
+                ['fullName', 'email', 'phoneNo'],
                 [
-                    ['First Person', email('first')],
-                    ['Second Person', email('second')],
+                    ['First Person', email('first'), '9876543303'],
+                    ['Second Person', email('second'), '9876543304'],
                 ],
             );
             await check.run(batchId);
@@ -488,6 +493,7 @@ describe.skipIf(!process.env.DATABASE_URL)(
                 data: {
                     fullName: 'First Person',
                     email: email('first'),
+                    phone: '+919876543303',
                     sourceId,
                 },
             });

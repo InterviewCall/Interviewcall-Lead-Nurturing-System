@@ -135,7 +135,11 @@ describe('CSV imports', () => {
 
         it('says which required columns it could not recognise', async () => {
             const body = await uploaded('Who,Where\nAsha,Pune\n');
-            expect(body.missingRequired).toEqual(['fullName', 'email']);
+            expect(body.missingRequired).toEqual([
+                'fullName',
+                'email',
+                'phone',
+            ]);
         });
 
         it('stores only the name of the file, not a path', async () => {
@@ -230,6 +234,7 @@ describe('CSV imports', () => {
             ).toEqual([
                 '"phoneNo" has no mapping',
                 'No column is mapped to Email',
+                'No column is mapped to Phone',
             ]);
             expect(fakeQueues.add).not.toHaveBeenCalled();
             expect((await agent.get(api(`/imports/${id}`))).body.status).toBe(

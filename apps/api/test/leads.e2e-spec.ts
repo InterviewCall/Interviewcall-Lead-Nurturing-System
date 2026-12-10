@@ -39,7 +39,11 @@ describe('lead sources and single leads', () => {
             .post(api('/leads'))
             .set('Origin', ORIGIN)
             .send({ sourceId, ...body });
-    const asha = { fullName: 'Asha Rao', email: 'asha@example.com' };
+    const asha = {
+        fullName: 'Asha Rao',
+        email: 'asha@example.com',
+        phone: '9876543210',
+    };
 
     it('needs a signed-in user', async () => {
         const anonymous = request(app.getHttpServer());
@@ -211,12 +215,20 @@ describe('lead sources and single leads', () => {
             });
         });
 
-        it('keeps a lead whose phone is unusable, and says WhatsApp is skipped', async () => {
-            const res = await post({ ...asha, phone: '12345' }).expect(201);
-            expect(res.body.lead.phone).toBeNull();
-            expect(res.body.warnings).toEqual([
-                'Phone number is not a usable mobile number, so WhatsApp will be skipped',
+        it('refuses a lead without a phone number, or with one that cannot be used', async () => {
+            const missing = await post({
+                fullName: 'Asha Rao',
+                email: 'asha@example.com',
+            }).expect(400);
+            expect(missing.body.errors).toEqual([
+                { path: 'phone', message: 'Phone number is missing' },
             ]);
+            for (const phone of ['', null, '12345']) {
+                const res = await post({ ...asha, phone }).expect(400);
+                expect(res.body.errors).toHaveLength(1);
+                expect(res.body.errors[0].path).toBe('phone');
+            }
+            expect(db._leads).toHaveLength(0);
         });
 
         it('updates a lead that already has the email, without erasing anything', async () => {
@@ -289,6 +301,7 @@ describe('lead sources and single leads', () => {
                 errors: [
                     { path: 'fullName', message: 'Name is too short' },
                     { path: 'email', message: 'Email is not valid' },
+                    { path: 'phone', message: 'Phone number is missing' },
                 ],
             });
             expect(db._leads).toHaveLength(0);
@@ -374,15 +387,25 @@ describe('lead sources and single leads', () => {
             ]);
         });
 
-        it('clears an optional field with null or a blank, but never name or email', async () => {
-            const res = await patch(id, { company: null, phone: '' }).expect(
+        it('clears an optional field with null or a blank, but never name, email or phone', async () => {
+            const res = await patch(id, { company: null, domain: '' }).expect(
                 200,
             );
             expect(res.body.lead).toMatchObject({
                 company: null,
-                phone: null,
-                domain: 'Backend',
+                domain: null,
+                phone: '+919876543210',
             });
+            for (const phone of [null, '', '   ']) {
+                const refused = await patch(id, { phone }).expect(400);
+                expect(refused.body.errors).toEqual([
+                    {
+                        path: 'phone',
+                        message:
+                            'A phone number is required, so it cannot be removed',
+                    },
+                ]);
+            }
             await patch(id, { fullName: '' }).expect(400);
             await patch(id, { email: '' }).expect(400);
             await patch(id, { email: null }).expect(400);
@@ -426,14 +449,15 @@ describe('lead sources and single leads', () => {
             await post({
                 fullName: 'Ravi Kumar',
                 email: 'ravi@example.com',
+                phone: '9876543211',
             }).expect(201);
             const res = await patch(id, { email: 'RAVI@example.com' }).expect(
                 409,
             );
             expect(res.body.message).toMatch(/Another lead already has/);
-            expect(
-                db._leads.find((lead) => lead.id === id)!.email,
-            ).toBe('asha@example.com');
+            expect(db._leads.find((lead) => lead.id === id)!.email).toBe(
+                'asha@example.com',
+            );
         });
 
         it('moves a lead to another active source, but not an unknown or switched-off one', async () => {
@@ -463,17 +487,14 @@ describe('lead sources and single leads', () => {
 
         it('edits a lead that is in a run, and says what it means for what is still to be sent', async () => {
             db._enrollments.push({ id: 1, leadId: id, status: 'ACTIVE' });
-            const res = await patch(id, { email: 'asha.new@example.com' }).expect(
-                200,
-            );
+            const res = await patch(id, {
+                email: 'asha.new@example.com',
+            }).expect(200);
             expect(res.body.lead.activeRun).toBe(true);
             expect(res.body.warnings).toEqual([
                 'This lead is in a run that is still going: emails not yet sent will go to the new address',
             ]);
-            const cleared = await patch(id, { phone: null }).expect(200);
-            expect(cleared.body.warnings[0]).toMatch(
-                /WhatsApp messages not yet sent will be skipped/,
-            );
+            await patch(id, { phone: null }).expect(400);
         });
 
         it('flags an address that is on the do-not-contact list', async () => {
@@ -481,9 +502,9 @@ describe('lead sources and single leads', () => {
                 channel: 'EMAIL',
                 address: 'blocked@example.com',
             });
-            const res = await patch(id, { email: 'blocked@example.com' }).expect(
-                200,
-            );
+            const res = await patch(id, {
+                email: 'blocked@example.com',
+            }).expect(200);
             expect(res.body.doNotContact).toEqual({
                 email: true,
                 whatsapp: false,
@@ -538,9 +559,14 @@ describe('lead sources and single leads', () => {
             await post({
                 fullName: 'Ravi Kumar',
                 email: 'ravi@example.com',
+                phone: '9876543211',
                 company: 'Globex',
             });
-            await post({ fullName: 'Meera Iyer', email: 'meera@example.com' });
+            await post({
+                fullName: 'Meera Iyer',
+                email: 'meera@example.com',
+                phone: '9876543212',
+            });
         });
 
         it('lists newest first, in pages', async () => {

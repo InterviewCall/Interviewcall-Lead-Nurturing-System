@@ -11,7 +11,9 @@ export const createLeadSchema = z
         email: text(500),
         phone: text(100)
             .nullish()
-            .describe('Any format; stored as +<country code><number>'),
+            .describe(
+                'Required (the lead rules say so when it is missing). Any format; stored as +<country code><number>. A lead without a usable mobile number is refused.',
+            ),
         company: text(500).nullish(),
         ctc: text(500).nullish(),
         graduationYear: z
@@ -46,7 +48,9 @@ export const updateLeadSchema = z
         email: text(500).optional(),
         phone: text(100)
             .nullish()
-            .describe('Any format; stored as +<country code><number>. null removes it.'),
+            .describe(
+                'Any format; stored as +<country code><number>. A phone number is required, so null or blank is refused.',
+            ),
         company: text(500).nullish(),
         ctc: text(500).nullish(),
         graduationYear: z
@@ -79,7 +83,9 @@ export const leadResponseSchema = z.object({
     phone: z
         .string()
         .nullable()
-        .describe('E.164. Without one, WhatsApp days are skipped.'),
+        .describe(
+            'E.164. New leads always have one; an older lead without one has its WhatsApp days skipped.',
+        ),
     company: z.string().nullable(),
     ctc: z.string().nullable(),
     graduationYear: z.number().int().nullable(),

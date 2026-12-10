@@ -166,6 +166,7 @@ export class LeadsService {
     /**
      * Edits one lead. Only the fields sent change, and every value goes through the rules a new lead gets, with
      * one difference: a value that cannot be used is refused, never dropped, so a typo cannot erase what was there.
+     * The phone number can be changed but not removed.
      * A lead in a run that is still going can be edited; their messages not yet sent use the new details.
      */
     async update(
@@ -177,24 +178,41 @@ export class LeadsService {
         const current = await this.leads.findById(id);
         if (!current) throw new NotFoundException('Lead not found');
 
-        const parsed = parseLeadInput({
-            fullName: dto.fullName ?? current.fullName,
-            email: dto.email ?? current.email,
-            phone: dto.phone !== undefined ? dto.phone : current.phone,
-            company: dto.company !== undefined ? dto.company : current.company,
-            ctc: dto.ctc !== undefined ? dto.ctc : current.ctc,
-            graduationYear:
-                dto.graduationYear !== undefined
-                    ? dto.graduationYear
-                    : current.graduationYear,
-            domain: dto.domain !== undefined ? dto.domain : current.domain,
-        });
+        const parsed = parseLeadInput(
+            {
+                fullName: dto.fullName ?? current.fullName,
+                email: dto.email ?? current.email,
+                phone: dto.phone !== undefined ? dto.phone : current.phone,
+                company:
+                    dto.company !== undefined ? dto.company : current.company,
+                ctc: dto.ctc !== undefined ? dto.ctc : current.ctc,
+                graduationYear:
+                    dto.graduationYear !== undefined
+                        ? dto.graduationYear
+                        : current.graduationYear,
+                domain: dto.domain !== undefined ? dto.domain : current.domain,
+            },
+            {
+                // A lead saved before a phone was required can still have its other details edited.
+                requirePhone: false,
+            },
+        );
         const issues = parsed.ok
             ? this.unusableValues(dto, parsed.lead)
             : parsed.issues.map((issue) => ({
                   path: issue.field,
                   message: issue.message,
               }));
+
+        if (
+            dto.phone !== undefined &&
+            (dto.phone === null || dto.phone.trim() === '')
+        ) {
+            issues.push({
+                path: 'phone',
+                message: 'A phone number is required, so it cannot be removed',
+            });
+        }
 
         if (dto.sourceId !== undefined && dto.sourceId !== current.sourceId) {
             const source = await this.sources.findActiveById(dto.sourceId);
@@ -252,11 +270,7 @@ export class LeadsService {
                     warnings.push(
                         'This lead is in a run that is still going: emails not yet sent will go to the new address',
                     );
-                if (edit.phone === null)
-                    warnings.push(
-                        'This lead is in a run that is still going: WhatsApp messages not yet sent will be skipped',
-                    );
-                else if (edit.phone && current.phone === null)
+                if (edit.phone && current.phone === null)
                     warnings.push(
                         'WhatsApp messages are planned when a run starts, so this number does not add them to the run this lead is already in',
                     );
@@ -293,14 +307,16 @@ export class LeadsService {
             ['graduationYear', 'Use a year from 1900 to 2099'],
         ] as const;
         return checks
-            .filter(
-                ([field]) => typed(dto[field]) && details[field] === null,
-            )
+            .filter(([field]) => typed(dto[field]) && details[field] === null)
             .map(([field, message]) => ({ path: field, message }));
     }
 
     /** Removes a lead and all that was theirs. Refused while they are in a run that is still going. */
-    async remove(id: number, actor: AuthUser, ip: string | null): Promise<void> {
+    async remove(
+        id: number,
+        actor: AuthUser,
+        ip: string | null,
+    ): Promise<void> {
         const lead = await this.leads.findById(id);
         if (!lead) throw new NotFoundException('Lead not found');
         let enrollments: number;

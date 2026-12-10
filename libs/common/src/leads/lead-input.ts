@@ -15,7 +15,7 @@ export interface LeadDetails {
     fullName: string;
     /** Lower-case. */
     email: string;
-    /** E.164, or null when there is none to use: WhatsApp days are then skipped. */
+    /** E.164. Null only for a lead saved before a phone was required, which is never produced for a new lead. */
     phone: string | null;
     company: string | null;
     ctc: string | null;
@@ -37,6 +37,11 @@ export type LeadParseResult =
 
 export interface LeadParseOptions {
     defaultCountryCode?: string;
+    /**
+     * Whether a usable phone number is required (the default). Only an edit of a lead that has no phone yet
+     * turns this off, so its other details can still be changed; removing a phone is refused separately.
+     */
+    requirePhone?: boolean;
 }
 
 /** Text as typed: control characters become spaces, runs of spaces become one, ends are trimmed. */
@@ -84,8 +89,8 @@ function graduationYear(value: unknown, warnings: string[]): number | null {
 
 /**
  * The one set of rules for a lead, used by the single-lead form and by every CSV row.
- * Only the name and a usable email are required. Anything else that is wrong is left out with a warning,
- * because a lead is worth more than the one column that failed.
+ * The name, a usable email and a usable mobile number are required, because the sequence needs both channels.
+ * Anything else that is wrong is left out with a warning, because a lead is worth more than the one column that failed.
  */
 export function parseLeadInput(
     input: LeadInput,
@@ -116,18 +121,27 @@ export function parseLeadInput(
         issues.push({ field: 'email', message: 'Email is not valid' });
     }
 
-    if (issues.length > 0 || !email) return { ok: false, issues };
-
     const rawPhone = clean(input.phone);
     let phone: string | null = null;
     if (rawPhone) {
         phone = normalizePhone(rawPhone, options.defaultCountryCode);
-        if (!phone) {
-            warnings.push(
-                'Phone number is not a usable mobile number, so WhatsApp will be skipped',
-            );
-        }
     }
+    if (options.requirePhone !== false) {
+        if (!rawPhone) {
+            issues.push({ field: 'phone', message: 'Phone number is missing' });
+        } else if (!phone) {
+            issues.push({
+                field: 'phone',
+                message: 'Phone number is not a usable mobile number',
+            });
+        }
+    } else if (rawPhone && !phone) {
+        warnings.push(
+            'Phone number is not a usable mobile number, so WhatsApp will be skipped',
+        );
+    }
+
+    if (issues.length > 0 || !email) return { ok: false, issues };
 
     return {
         ok: true,

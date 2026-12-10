@@ -35,42 +35,78 @@ describe('parseLeadInput', () => {
         expect(warnings).toEqual([]);
     });
 
-    it('needs only a name and an email', () => {
+    it('needs a name, an email and a phone, and leaves the rest empty', () => {
         const { lead, warnings } = ok({
             fullName: 'Asha Rao',
             email: 'asha@example.com',
+            phone: '9876543210',
         });
-        expect(lead.phone).toBeNull();
+        expect(lead.phone).toBe('+919876543210');
         expect(lead.company).toBeNull();
         expect(lead.graduationYear).toBeNull();
         expect(warnings).toEqual([]);
     });
 
-    it('reports every problem with the name and email at once', () => {
+    it('reports every problem with the name, email and phone at once', () => {
         expect(messages({})).toEqual([
             'fullName: Name is missing',
             'email: Email is missing',
-        ]);
-        expect(messages({ fullName: 'A', email: 'not-an-email' })).toEqual([
-            'fullName: Name is too short',
-            'email: Email is not valid',
-        ]);
-        expect(messages({ fullName: '1234', email: 'a@b.co' })).toEqual([
-            'fullName: Name has no letters',
+            'phone: Phone number is missing',
         ]);
         expect(
-            messages({ fullName: 'x'.repeat(151), email: 'a@b.co' }),
+            messages({ fullName: 'A', email: 'not-an-email', phone: '123' }),
+        ).toEqual([
+            'fullName: Name is too short',
+            'email: Email is not valid',
+            'phone: Phone number is not a usable mobile number',
+        ]);
+        expect(
+            messages({
+                fullName: '1234',
+                email: 'a@b.co',
+                phone: '9876543210',
+            }),
+        ).toEqual(['fullName: Name has no letters']);
+        expect(
+            messages({
+                fullName: 'x'.repeat(151),
+                email: 'a@b.co',
+                phone: '9876543210',
+            }),
         ).toEqual(['fullName: Name is longer than 150 characters']);
     });
 
-    it('keeps a lead whose phone cannot be used, and says WhatsApp is skipped', () => {
-        const { lead, warnings } = ok({
-            fullName: 'Asha Rao',
-            email: 'asha@example.com',
-            phone: '12345',
-        });
-        expect(lead.phone).toBeNull();
-        expect(warnings).toEqual([
+    it('refuses a lead without a phone, or with one that cannot be used', () => {
+        expect(
+            messages({ fullName: 'Asha Rao', email: 'asha@example.com' }),
+        ).toEqual(['phone: Phone number is missing']);
+        expect(
+            messages({
+                fullName: 'Asha Rao',
+                email: 'asha@example.com',
+                phone: '12345',
+            }),
+        ).toEqual(['phone: Phone number is not a usable mobile number']);
+        expect(
+            messages({
+                fullName: 'Asha Rao',
+                email: 'asha@example.com',
+                phone: 'call me',
+            }),
+        ).toEqual(['phone: Phone number is not a usable mobile number']);
+    });
+
+    it('can leave the phone optional for an edit of a lead that has none', () => {
+        const base = { fullName: 'Asha Rao', email: 'asha@example.com' };
+        const empty = parseLeadInput(base, { requirePhone: false });
+        expect(empty.ok && empty.lead.phone).toBeNull();
+        expect(empty.ok && empty.warnings).toEqual([]);
+        const unusable = parseLeadInput(
+            { ...base, phone: '12345' },
+            { requirePhone: false },
+        );
+        expect(unusable.ok && unusable.lead.phone).toBeNull();
+        expect(unusable.ok && unusable.warnings).toEqual([
             'Phone number is not a usable mobile number, so WhatsApp will be skipped',
         ]);
     });
@@ -81,7 +117,9 @@ describe('parseLeadInput', () => {
             email: 'asha@example.com',
             phone: '4155550132',
         };
-        expect(ok(input).lead.phone).toBeNull();
+        expect(messages(input)).toEqual([
+            'phone: Phone number is not a usable mobile number',
+        ]);
         const result = parseLeadInput(input, { defaultCountryCode: '1' });
         expect(result.ok && result.lead.phone).toBe('+14155550132');
     });
@@ -90,6 +128,7 @@ describe('parseLeadInput', () => {
         const { lead, warnings } = ok({
             fullName: 'Asha Rao',
             email: 'asha@example.com',
+            phone: '9876543210',
             company: 'x'.repeat(151),
             graduationYear: 'soon',
             domain: 'd'.repeat(101),
@@ -109,8 +148,12 @@ describe('parseLeadInput', () => {
         ['1999', 1999],
     ])('reads graduation year %j as %j', (value, expected) => {
         expect(
-            ok({ fullName: 'Asha Rao', email: 'a@b.co', graduationYear: value })
-                .lead.graduationYear,
+            ok({
+                fullName: 'Asha Rao',
+                email: 'a@b.co',
+                phone: '9876543210',
+                graduationYear: value,
+            }).lead.graduationYear,
         ).toBe(expected);
     });
 
@@ -120,6 +163,7 @@ describe('parseLeadInput', () => {
             const { lead, warnings } = ok({
                 fullName: 'Asha Rao',
                 email: 'a@b.co',
+                phone: '9876543210',
                 graduationYear: value,
             });
             expect(lead.graduationYear).toBeNull();
@@ -129,8 +173,11 @@ describe('parseLeadInput', () => {
 
     it('turns control characters into spaces', () => {
         expect(
-            ok({ fullName: 'Asha\u0000\tRao\n', email: 'a@b.co' }).lead
-                .fullName,
+            ok({
+                fullName: 'Asha\u0000\tRao\n',
+                email: 'a@b.co',
+                phone: '9876543210',
+            }).lead.fullName,
         ).toBe('Asha Rao');
     });
 });
