@@ -62,3 +62,15 @@ export const userWithTemporaryPasswordResponseSchema = z.object({
             'Shown once. The user must change it at first sign-in. Share it over a private channel.',
         ),
 });
+
+export const createdUserResponseSchema = userWithTemporaryPasswordResponseSchema.extend({
+    welcomeEmail: z
+        .discriminatedUnion('status', [
+            z.object({ status: z.literal('sent') }),
+            z.object({ status: z.literal('queued') }),
+            z.object({ status: z.literal('failed'), message: z.string() }),
+        ])
+        .describe(
+            'The email that carries the temporary password to the new user. queued: not picked up yet, it should arrive shortly. failed: pass the password on yourself.',
+        ),
+});

@@ -9,9 +9,13 @@ import { UserStatus } from '@app/prisma';
 import { EmailAlreadyExistsError, UserRepository } from './user.repository.js';
 import { PasswordService } from '../auth/password.service.js';
 import { SessionService } from '../auth/session.service.js';
+import { TeamWelcomeGateway } from './team-welcome.gateway.js';
 import type { AuthUser } from '../common/types/authenticated-request.types.js';
 import type { Page } from '../common/types/pagination.types.js';
-import type { UserWithTemporaryPassword } from './types/user.types.js';
+import type {
+    CreatedUser,
+    UserWithTemporaryPassword,
+} from './types/user.types.js';
 import type {
     CreateUserInput,
     ListUsersQuery,
@@ -26,12 +30,14 @@ export class UsersService {
         private readonly users: UserRepository,
         private readonly passwords: PasswordService,
         private readonly sessions: SessionService,
+        private readonly welcome: TeamWelcomeGateway,
     ) {}
 
-    async create(
-        dto: CreateUserInput,
-        actor: AuthUser,
-    ): Promise<UserWithTemporaryPassword> {
+    /**
+     * Adds a team member and emails them their temporary password. The password is returned too, whether or not the
+     * email went, so the admin can always pass it on.
+     */
+    async create(dto: CreateUserInput, actor: AuthUser): Promise<CreatedUser> {
         const temporaryPassword = this.passwords.generateTemporaryPassword();
         const passwordHash = await this.passwords.hash(temporaryPassword);
 
@@ -47,7 +53,13 @@ export class UsersService {
             this.logger.log(
                 `User ${user.id} (${user.role}) created by user ${actor.id}`,
             );
-            return { user, temporaryPassword };
+            const welcomeEmail = await this.welcome.send({
+                userId: user.id,
+                invitedById: actor.id,
+                temporaryPassword,
+                queuedAt: Date.now(),
+            });
+            return { user, temporaryPassword, welcomeEmail };
         } catch (error) {
             if (error instanceof EmailAlreadyExistsError) {
                 throw new ConflictException(

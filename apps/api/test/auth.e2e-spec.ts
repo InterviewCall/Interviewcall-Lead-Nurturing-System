@@ -5,6 +5,7 @@ import {
     api,
     buildApp,
     createFakeDatabase,
+    fakeTeamWelcome,
     login,
     ORIGIN,
     PASSWORD,
@@ -272,6 +273,96 @@ describe('auth and users (no throttling)', () => {
         );
         expect(asha.res.status).toBe(200);
         await asha.agent.get(api('/users')).expect(403);
+    });
+
+    describe('the welcome email', () => {
+        const newcomer = {
+            fullName: 'Asha Rao',
+            email: 'asha@example.com',
+            phone: '+91 98765 11111',
+            role: 'OPERATOR',
+        };
+
+        it('asks the worker to email the new user their password, and still hands it to the admin', async () => {
+            await seedStaff(db);
+            const admin = await login(app, 'admin@example.com');
+            const created = await admin.agent
+                .post(api('/users'))
+                .send(newcomer)
+                .expect(201);
+
+            expect(created.body.welcomeEmail).toEqual({ status: 'sent' });
+            expect(created.body.temporaryPassword).toHaveLength(16);
+            expect(fakeTeamWelcome.send).toHaveBeenCalledTimes(1);
+            expect(fakeTeamWelcome.send).toHaveBeenCalledWith({
+                userId: created.body.user.id,
+                invitedById: expect.any(Number),
+                // The same password the admin sees, and the one that signs them in.
+                temporaryPassword: created.body.temporaryPassword,
+                queuedAt: expect.any(Number),
+            });
+            expect(
+                (await login(app, 'asha@example.com', created.body.temporaryPassword))
+                    .res.status,
+            ).toBe(200);
+        });
+
+        it('says when the email is still queued or could not be sent, and still creates the user', async () => {
+            await seedStaff(db);
+            const admin = await login(app, 'admin@example.com');
+
+            fakeTeamWelcome.send.mockResolvedValueOnce({ status: 'queued' });
+            const queued = await admin.agent
+                .post(api('/users'))
+                .send(newcomer)
+                .expect(201);
+            expect(queued.body.welcomeEmail).toEqual({ status: 'queued' });
+
+            fakeTeamWelcome.send.mockResolvedValueOnce({
+                status: 'failed',
+                message: 'Email address is not verified',
+            });
+            const failed = await admin.agent
+                .post(api('/users'))
+                .send({ ...newcomer, email: 'ravi@example.com' })
+                .expect(201);
+            expect(failed.body.welcomeEmail).toEqual({
+                status: 'failed',
+                message: 'Email address is not verified',
+            });
+            expect(failed.body.user.status).toBe('UNACTIVATED');
+            expect(failed.body.temporaryPassword).toHaveLength(16);
+        });
+
+        it('sends nothing for an email that is already taken, or when an operator tries', async () => {
+            await seedStaff(db);
+            await seedStaff(db, {
+                email: 'operator@example.com',
+                role: UserRole.OPERATOR,
+            });
+            const admin = await login(app, 'admin@example.com');
+            await admin.agent
+                .post(api('/users'))
+                .send({ ...newcomer, email: 'operator@example.com' })
+                .expect(409);
+            const operator = await login(app, 'operator@example.com');
+            await operator.agent.post(api('/users')).send(newcomer).expect(403);
+            expect(fakeTeamWelcome.send).not.toHaveBeenCalled();
+        });
+
+        it('is only for new accounts: reset and reactivate still just show the password', async () => {
+            await seedStaff(db);
+            const operatorRow = await seedStaff(db, {
+                email: 'operator@example.com',
+                role: UserRole.OPERATOR,
+            });
+            const admin = await login(app, 'admin@example.com');
+            const reset = await admin.agent
+                .post(api(`/users/${operatorRow.id}/reset-password`))
+                .expect(200);
+            expect(reset.body).not.toHaveProperty('welcomeEmail');
+            expect(fakeTeamWelcome.send).not.toHaveBeenCalled();
+        });
     });
 
     it('validates input and rejects unknown fields', async () => {

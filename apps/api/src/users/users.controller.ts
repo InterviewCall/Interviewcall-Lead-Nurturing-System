@@ -30,6 +30,7 @@ import { ZodValidationPipe } from '../common/zod/zod-validation.pipe.js';
 import { toUserResponse } from './user-response.js';
 import {
     createUserSchema,
+    createdUserResponseSchema,
     listUsersQuerySchema,
     updateUserSchema,
     userPageResponseSchema,
@@ -37,6 +38,7 @@ import {
     userWithTemporaryPasswordResponseSchema,
 } from './users.schemas.js';
 import type {
+    CreatedUserResponse,
     UserResponse,
     UserWithTemporaryPasswordResponse,
 } from './types/user.types.js';
@@ -56,16 +58,18 @@ export class UsersController {
 
     @Post()
     @ApiOperation({
-        summary: 'Create a staff account with a one-time temporary password',
+        summary:
+            'Create a staff account with a one-time temporary password, and email it to them',
     })
     @ApiZodBody(createUserSchema)
-    @ApiZodResponse(201, userWithTemporaryPasswordResponseSchema)
+    @ApiZodResponse(201, createdUserResponseSchema)
     async create(
         @Body(new ZodValidationPipe(createUserSchema)) dto: CreateUserInput,
         @CurrentUser() actor: AuthUser,
-    ): Promise<UserWithTemporaryPasswordResponse> {
-        const { user, temporaryPassword } = await this.users.create(dto, actor);
-        return { user: toUserResponse(user), temporaryPassword };
+    ): Promise<CreatedUserResponse> {
+        const { user, temporaryPassword, welcomeEmail } =
+            await this.users.create(dto, actor);
+        return { user: toUserResponse(user), temporaryPassword, welcomeEmail };
     }
 
     @Get()
