@@ -1,5 +1,5 @@
 import { Global, Module } from '@nestjs/common';
-import { bool, int, type Env } from '@app/common';
+import { bool, DEV_UNSUBSCRIBE_SECRET, int, type Env } from '@app/common';
 import type { AppConfig } from './types/app-config.types.js';
 
 export const APP_CONFIG = Symbol('APP_CONFIG');
@@ -23,6 +23,45 @@ export function loadConfig(env: Env = process.env): AppConfig {
         throw new Error(
             'ALLOWED_ORIGINS must list the frontend origins in production',
         );
+    }
+
+    const unsubscribeSecret = env.UNSUBSCRIBE_SECRET || undefined;
+    if (isProduction && !unsubscribeSecret)
+        throw new Error(
+            'UNSUBSCRIBE_SECRET is required in production (at least 32 characters)',
+        );
+    if (unsubscribeSecret && unsubscribeSecret.length < 32)
+        throw new Error('UNSUBSCRIBE_SECRET must be at least 32 characters');
+
+    const sesTopicArn = env.MAIL_EVENTS_TOPIC_ARN?.trim() || undefined;
+    if (
+        sesTopicArn &&
+        !/^arn:aws[a-z-]*:sns:[a-z0-9-]+:\d{12}:[A-Za-z0-9_-]{1,256}$/.test(
+            sesTopicArn,
+        )
+    )
+        throw new Error(
+            'MAIL_EVENTS_TOPIC_ARN must be the ARN of an SNS topic, like arn:aws:sns:ap-south-1:123456789012:ses-events',
+        );
+    const aisensySecret = env.AISENSY_WEBHOOK_SECRET?.trim() || undefined;
+    if (aisensySecret && aisensySecret.length < 16)
+        throw new Error('AISENSY_WEBHOOK_SECRET must be at least 16 characters');
+
+    const alertWebhookUrl = env.ALERT_WEBHOOK_URL?.trim() || undefined;
+    if (alertWebhookUrl) {
+        let url: URL | undefined;
+        try {
+            url = new URL(alertWebhookUrl);
+        } catch {
+            // reported below
+        }
+        if (
+            !url ||
+            !(url.protocol === 'https:' || (!isProduction && url.protocol === 'http:'))
+        )
+            throw new Error(
+                'ALERT_WEBHOOK_URL must be an https:// address, such as a Slack incoming webhook',
+            );
     }
 
     return {
@@ -49,6 +88,12 @@ export function loadConfig(env: Env = process.env): AppConfig {
                 60,
             ),
         },
+        webhooks: { sesTopicArn, aisensySecret },
+        alerts: {
+            webhookUrl: alertWebhookUrl,
+            checkMinutes: int(env, 'ALERT_CHECK_MINUTES', 5, 1, 60),
+        },
+        unsubscribe: { secret: unsubscribeSecret ?? DEV_UNSUBSCRIBE_SECRET },
     };
 }
 

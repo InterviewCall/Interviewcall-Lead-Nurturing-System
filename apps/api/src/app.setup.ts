@@ -35,7 +35,14 @@ export function configureApp(
         }),
     );
     app.use(cookieParser());
-    app.use(originCheck(config.allowedOrigins));
+    // Amazon SNS posts its JSON as text/plain, which the default parsers leave alone.
+    app.useBodyParser('text', { type: 'text/plain', limit: '256kb' });
+    app.use(
+        originCheck(config.allowedOrigins, [
+            `/${API_PREFIX}/webhooks/`,
+            `/${API_PREFIX}/u/`,
+        ]),
+    );
 
     app.setGlobalPrefix(API_PREFIX);
     app.enableShutdownHooks();

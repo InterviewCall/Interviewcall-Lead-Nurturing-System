@@ -5,6 +5,7 @@ import {
     readRawRow,
     readSummary,
     type StoredLeadDetails,
+    type SuppressionEntry,
 } from '@app/common';
 import type {
     ImportMapping,
@@ -125,16 +126,23 @@ export class ImportRepository {
         return new Set(rows.map((row) => row.leadId));
     }
 
-    async suppressed(
+    /** The do-not-contact entries for these addresses on one channel, grouped by address. */
+    async suppressionEntries(
         channel: Channel,
         addresses: string[],
-    ): Promise<Set<string>> {
-        if (addresses.length === 0) return new Set();
+    ): Promise<Map<string, SuppressionEntry[]>> {
+        const found = new Map<string, SuppressionEntry[]>();
+        if (addresses.length === 0) return found;
         const rows = await this.db.suppression.findMany({
             where: { channel, address: { in: addresses } },
-            select: { address: true },
+            select: { address: true, channel: true, reason: true },
         });
-        return new Set(rows.map((row) => row.address));
+        for (const { address, ...entry } of rows) {
+            const list = found.get(address);
+            if (list) list.push(entry);
+            else found.set(address, [entry]);
+        }
+        return found;
     }
 
     /** Rows that got the same verdict are written together. */

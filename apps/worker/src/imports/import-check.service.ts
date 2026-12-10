@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { emptySummary, parseImportRow } from '@app/common';
 import { Channel, ImportStatus } from '@app/prisma';
+import { blockedAddresses } from './import-blocking.js';
 import { judgeRow, type CheckContext, type RowVerdict } from './import-plan.js';
 import { ImportRepository } from './import.repository.js';
 
@@ -57,20 +58,36 @@ export class ImportCheckService {
                     lead.phone ? [lead.phone] : [],
                 ),
             ];
+            // Each person with the number they would be sent to: their own, or the one the lead already has.
+            const people = parsed.flatMap(({ result }) =>
+                result.ok
+                    ? [
+                          {
+                              email: result.lead.email,
+                              phone:
+                                  result.lead.phone ??
+                                  existing.get(result.lead.email)?.phone ??
+                                  null,
+                          },
+                      ]
+                    : [],
+            );
+            const blocked = blockedAddresses(
+                people,
+                await this.imports.suppressionEntries(Channel.EMAIL, emails),
+                await this.imports.suppressionEntries(
+                    Channel.WHATSAPP,
+                    phones,
+                ),
+            );
             const context: CheckContext = {
                 firstRowOfEmail,
                 existing,
                 withActiveRun: await this.imports.withActiveRun(
                     [...existing.values()].map((lead) => lead.id),
                 ),
-                blockedEmails: await this.imports.suppressed(
-                    Channel.EMAIL,
-                    emails,
-                ),
-                blockedPhones: await this.imports.suppressed(
-                    Channel.WHATSAPP,
-                    phones,
-                ),
+                blockedEmails: blocked.emails,
+                blockedPhones: blocked.phones,
             };
 
             const verdicts = new Map<string, { ids: number[] } & RowVerdict>();
