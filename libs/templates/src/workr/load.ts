@@ -6,11 +6,17 @@ import { WORKR_EMAILS, WORKR_WHATSAPP } from './definition.js';
 const read = (kind: 'html' | 'text', key: string) =>
     readFile(new URL(`./email/${kind}/${key}.hbs`, import.meta.url), 'utf8');
 
+/**
+ * Version 2 of the emails is the plain, personal-looking layout. Version 1 was a newsletter-style card; it stays in
+ * databases that already have it, because messages were sent from it, and new runs use the sequence built on version 2.
+ */
+const EMAIL_VERSION = 2;
+
 export async function loadWorkrTemplates() {
     const emails = await Promise.all(
         WORKR_EMAILS.map(async ({ key, subject }) => ({
             key,
-            version: 1,
+            version: EMAIL_VERSION,
             channel: 'EMAIL' as const,
             subject,
             html: await read('html', key),

@@ -6,83 +6,15 @@
   <title>Do you know why you're not getting interview calls?</title>
 </head>
 
-<body style="margin:0; padding:0; background-color:#f4f7fb; font-family:Arial, Helvetica, sans-serif; color:#111827;">
-  <table
-    role="presentation"
-    cellpadding="0"
-    cellspacing="0"
-    border="0"
-    width="100%"
-    style="width:100%; margin:0; padding:0; background-color:#f4f7fb;"
-  >
-    <tr>
-      <td align="center" style="padding:32px 16px;">
-
-        <table
-          role="presentation"
-          cellpadding="0"
-          cellspacing="0"
-          border="0"
-          width="100%"
-          style="width:100%; max-width:620px; background-color:#ffffff; border:1px solid #e5e7eb; border-radius:14px;"
-        >
-          <tr>
-            <td style="padding:30px 30px 26px 30px;">
-
-              <p style="margin:0 0 16px 0; font-size:15px; line-height:24px; color:#111827;">
-                Hi {{firstName}},
-              </p>
-
-              <p style="margin:0 0 16px 0; font-size:15px; line-height:24px; color:#111827;">
-                If you're currently trying to switch jobs, here's something worth thinking about: do you actually know why you're not getting enough interview calls?
-              </p>
-
-              <p style="margin:0 0 16px 0; font-size:15px; line-height:24px; color:#111827;">
-                Most engineers assume they simply need to apply to more jobs. But the problem could be your resume positioning, recruiter screening, role targeting, referrals, job-search strategy, or even your readiness for the companies you're targeting. Those are completely different problems &mdash; and if you don't know which one is affecting you, applying to another 100 jobs may just produce another 100 rejections.
-              </p>
-
-              <p style="margin:0 0 16px 0; font-size:15px; line-height:24px; color:#111827;">
-                We put together a short Product Company Readiness assessment for software engineers to help identify where the actual gap may be:
-                <a
-                  href="{{readinessLink}}"
-                  target="_blank"
-                  style="color:#2563eb; font-weight:700; text-decoration:underline;"
-                >Check why you're not getting interview calls &rarr;</a>
-              </p>
-
-              <p style="margin:0 0 24px 0; font-size:15px; line-height:24px; color:#111827;">
-                No need to make any decision about InterviewCall right now &mdash; first understand where the problem is.
-              </p>
-
-              <p style="margin:0; font-size:15px; line-height:24px; color:#111827;">
-                Regards,<br />
-                Sunyul Hossen<br />
-                Founder, InterviewCall
-              </p>
-
-            </td>
-          </tr>
-        </table>
-
-        <table
-          role="presentation"
-          cellpadding="0"
-          cellspacing="0"
-          border="0"
-          width="100%"
-          style="width:100%; max-width:620px;"
-        >
-          <tr>
-            <td align="center" style="padding:16px 8px 0 8px;">
-              <p style="margin:0; font-size:12px; line-height:18px; color:#64748b;">
-                {{footerText}}{{#if senderFooter}}<br />{{senderFooter}}{{/if}}<br /><a href="{{unsubscribeUrl}}" style="color:#64748b; text-decoration:underline;">Unsubscribe</a>
-              </p>
-            </td>
-          </tr>
-        </table>
-
-      </td>
-    </tr>
-  </table>
+<body>
+  <div style="font-family:Arial, Helvetica, sans-serif; font-size:15px; line-height:24px; color:#222222;">
+    <p style="margin:0 0 14px 0;">Hi {{firstName}},</p>
+    <p style="margin:0 0 14px 0;">If you're currently trying to switch jobs, here's something worth thinking about: do you actually know why you're not getting enough interview calls?</p>
+    <p style="margin:0 0 14px 0;">Most engineers assume they simply need to apply to more jobs. But the problem could be your resume positioning, recruiter screening, role targeting, referrals, job-search strategy, or even your readiness for the companies you're targeting. Those are completely different problems &mdash; and if you don't know which one is affecting you, applying to another 100 jobs may just produce another 100 rejections.</p>
+    <p style="margin:0 0 14px 0;">We put together a short Product Company Readiness assessment for software engineers to help identify where the actual gap may be: <a href="{{readinessLink}}">Check why you're not getting interview calls &rarr;</a></p>
+    <p style="margin:0 0 14px 0;">No need to make any decision about InterviewCall right now &mdash; first understand where the problem is.</p>
+    <p style="margin:0 0 14px 0;">Regards,<br />Sunyul Hossen<br />Founder, InterviewCall</p>
+    <p style="margin:28px 0 0 0; font-size:12px; line-height:18px; color:#6b7280;">{{footerText}}{{#if senderFooter}}<br />{{senderFooter}}{{/if}}<br /><a href="{{unsubscribeUrl}}" style="color:#6b7280;">Unsubscribe</a></p>
+  </div>
 </body>
 </html>

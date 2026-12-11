@@ -1,6 +1,10 @@
 import { renderEmail, type EmailVariables } from '../render.js';
 import { campaignParams, firstName, stepLink } from '../variables.js';
-import { TESTING_SEQUENCE, WORKR_SEQUENCE, workrLinkUrl } from './definition.js';
+import {
+    TESTING_SEQUENCE,
+    WORKR_SEQUENCE,
+    workrLinkUrl,
+} from './definition.js';
 import { loadWorkrTemplates } from './load.js';
 
 const templates = await loadWorkrTemplates();
@@ -63,6 +67,19 @@ describe('WorkR sequence', () => {
             expect(out.html + out.text).not.toContain('{{');
         },
     );
+
+    it('sends the emails as plain, personal-looking messages', () => {
+        for (const email of emails) {
+            expect(email.version, email.key).toBe(2);
+            // A grey page with a card around the text is what newsletters look like, and mail apps sort it as a promotion.
+            expect(email.html, email.key).not.toMatch(
+                /<table|<img|background|border/i,
+            );
+            // One link to the readiness check, and the unsubscribe link.
+            expect(email.html.match(/href=/g), email.key).toHaveLength(2);
+        }
+        expect(WORKR_SEQUENCE.version).toBe(2);
+    });
 
     it('escapes uploaded values in HTML but not in plain text', () => {
         const out = renderEmail(emails[0], {

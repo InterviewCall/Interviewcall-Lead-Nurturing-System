@@ -10,7 +10,8 @@ export const WORKR_LEAD_SOURCE = {
 
 export const WORKR_SENDER_PROFILE_NAME = 'WorkR';
 
-const DEFAULT_LINK = 'https://ai-proof-engineering-readiness-chec.vercel.app/';
+const DEFAULT_LINK =
+    'https://ai-proof-engineering-readiness-chec.vercel.app/job-switch';
 
 /** The readiness check page with WorkR's tracking parameters; each step adds its own utm_content. */
 export function workrLinkUrl(base?: string): string {
@@ -73,7 +74,7 @@ const step = (
 
 export const WORKR_SEQUENCE = {
     key: 'workr-15-day',
-    version: 1,
+    version: 2,
     name: 'WorkR 15-day nurture',
     steps: [
         step(0, 'EMAIL', 'ProblemDiagnosisWorkr', 'product_company_readiness'),

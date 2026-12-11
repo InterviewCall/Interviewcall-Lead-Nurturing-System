@@ -163,7 +163,7 @@ CSV exports are admin only, under `/api/v1/exports/`: `runs/:id`, `messages` (th
 
 ## Templates and sequences
 
-The WorkR emails live in `libs/templates/src/workr/`. The seed copies them into the database, and sending reads the database. The seed never changes a template or sequence that already exists, so that a running nurture can't change under your feet. To change wording, add a new version rather than editing version 1.
+The WorkR emails live in `libs/templates/src/workr/`. The seed copies them into the database, and sending reads the database. The seed never changes a template or sequence that already exists, so that a running nurture can't change under your feet. To change wording, add a new version rather than editing the old one: raise the version in `load.ts` (and the sequence's version in `definition.ts`), deploy, then run `./deploy.sh seed` on the server. Version 2 of the emails is the plain layout; the sequence built on it is `workr-15-day` v2, which new runs use by default. Runs already going stay on the version they started with.
 
 ## Dependencies
 
