@@ -7,10 +7,11 @@ const read = (kind: 'html' | 'text', key: string) =>
     readFile(new URL(`./email/${kind}/${key}.hbs`, import.meta.url), 'utf8');
 
 /**
- * Version 2 of the emails is the plain, personal-looking layout. Version 1 was a newsletter-style card; it stays in
- * databases that already have it, because messages were sent from it, and new runs use the sequence built on version 2.
+ * Version 3 of the emails is the plain, personal-looking layout with a line that invites a reply. Version 1 was a
+ * newsletter-style card and version 2 the same plain layout without the reply line; both stay in databases that already
+ * have them, because messages were sent from them, and new runs use the sequence built on version 3.
  */
-const EMAIL_VERSION = 2;
+const EMAIL_VERSION = 3;
 
 export async function loadWorkrTemplates() {
     const emails = await Promise.all(

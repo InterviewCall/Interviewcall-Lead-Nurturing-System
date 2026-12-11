@@ -74,7 +74,7 @@ const step = (
 
 export const WORKR_SEQUENCE = {
     key: 'workr-15-day',
-    version: 2,
+    version: 3,
     name: 'WorkR 15-day nurture',
     steps: [
         step(0, 'EMAIL', 'ProblemDiagnosisWorkr', 'product_company_readiness'),

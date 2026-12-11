@@ -70,7 +70,7 @@ describe('WorkR sequence', () => {
 
     it('sends the emails as plain, personal-looking messages', () => {
         for (const email of emails) {
-            expect(email.version, email.key).toBe(2);
+            expect(email.version, email.key).toBe(3);
             // A grey page with a card around the text is what newsletters look like, and mail apps sort it as a promotion.
             expect(email.html, email.key).not.toMatch(
                 /<table|<img|background|border/i,
@@ -78,7 +78,15 @@ describe('WorkR sequence', () => {
             // One link to the readiness check, and the unsubscribe link.
             expect(email.html.match(/href=/g), email.key).toHaveLength(2);
         }
-        expect(WORKR_SEQUENCE.version).toBe(2);
+        expect(WORKR_SEQUENCE.version).toBe(3);
+    });
+
+    it('invites a reply in every email, in both the HTML and the plain text', () => {
+        // A reply is the clearest sign to a mail app that this is a personal message, so it is worth asking for.
+        for (const email of emails) {
+            expect(email.html, email.key).toContain('just reply to this email');
+            expect(email.text, email.key).toContain('just reply to this email');
+        }
     });
 
     it('escapes uploaded values in HTML but not in plain text', () => {
